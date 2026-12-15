@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidgrab/core.dart';
+import 'package:vidgrab/vpn.dart';
 
 void main() {
   test('isVideoUrl', () {
@@ -32,5 +33,15 @@ void main() {
     expect(isAdUrl('https://ads.doubleclick.net/x'), isTrue);
     expect(isAdUrl('https://www.instagram.com'), isFalse);
     expect(fmtBytes(1536), '1.5 KB');
+  });
+
+  test('wgEndpointHost', () {
+    const ok = '[Interface]\nPrivateKey = abc=\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = x=\nEndpoint = 1.2.3.4:51820\n';
+    expect(wgEndpointHost(ok), '1.2.3.4');
+    expect(wgEndpointHost(ok.replaceFirst('1.2.3.4', 'nl.vpn.example')), 'nl.vpn.example');
+    expect(wgEndpointHost(ok.replaceFirst('1.2.3.4', '[2001:db8::1]')), '2001:db8::1');
+    expect(wgEndpointHost(ok.replaceFirst('PrivateKey = abc=', '')), isNull);
+    expect(wgEndpointHost(ok.replaceFirst(RegExp(r'Endpoint.*'), '')), isNull);
+    expect(wgEndpointHost('hello'), isNull);
   });
 }

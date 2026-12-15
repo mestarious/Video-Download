@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'core.dart';
+import 'vpn.dart';
 
 void shareApp() => SharePlus.instance.share(ShareParams(
     text: 'I save videos from Instagram, TikTok, Facebook, X and more with VidGrab. Give it a try!', subject: 'VidGrab'));
@@ -31,7 +32,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800))),
         body: ListenableBuilder(
-          listenable: app,
+          listenable: Listenable.merge([app, vpn]),
           builder: (context, _) => ListView(padding: const EdgeInsets.only(bottom: 32), children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -63,6 +64,13 @@ class SettingsScreen extends StatelessWidget {
               ),
             ]),
             _section(context, 'Browser', [
+              ListTile(
+                leading: const Icon(Icons.shield_outlined),
+                title: const Text('VPN (WireGuard)'),
+                subtitle: Text(vpn.on ? 'Connected' : app.vpnConfig.isEmpty ? 'Not set up' : 'Off'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen())),
+              ),
               SwitchListTile(
                 secondary: const Icon(Icons.block_rounded),
                 title: const Text('Block ads & pop-ups'),
