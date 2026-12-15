@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const appVersion = '1.0.0';
 
@@ -48,9 +49,38 @@ const searchEngines = {
   'DuckDuckGo': 'https://duckduckgo.com/?q=',
 };
 
+/// The video ID of a YouTube video, Short, live or youtu.be link; null for anything else.
+String? youTubeId(String url) {
+  final u = Uri.tryParse(url.trim());
+  if (u == null) return null;
+  final host = u.host.replaceFirst(RegExp(r'^(www|m|music)\.'), '');
+  String? id;
+  if (host == 'youtu.be') {
+    id = u.pathSegments.firstOrNull;
+  } else if (host == 'youtube.com') {
+    id = u.path == '/watch'
+        ? u.queryParameters['v']
+        : RegExp(r'^/(?:shorts|live|embed)/([\w-]+)').firstMatch(u.path)?.group(1);
+  }
+  return id != null && RegExp(r'^[\w-]{11}$').hasMatch(id) ? id : null;
+}
+
+/// How many characters were inserted going from [before] to [after] (typing gives 1, a paste gives many).
+int insertedLength(String before, String after) {
+  var p = 0;
+  while (p < before.length && p < after.length && before[p] == after[p]) {
+    p++;
+  }
+  var q = 0;
+  while (q < before.length - p && q < after.length - p && before[before.length - 1 - q] == after[after.length - 1 - q]) {
+    q++;
+  }
+  return after.length - p - q;
+}
+
 /// A safe file name for a downloaded video.
-String fileNameFor(String url, String title) {
-  final ext = _videoExt.firstWhere((e) => Uri.parse(url).path.toLowerCase().endsWith('.$e'), orElse: () => 'mp4');
+String fileNameFor(String url, String title, {String? ext}) {
+  ext ??= _videoExt.firstWhere((e) => Uri.parse(url).path.toLowerCase().endsWith('.$e'), orElse: () => 'mp4');
   var base = title.replaceAll(RegExp(r'[^\w\- ]+'), '').trim();
   if (base.isEmpty) base = 'video';
   if (base.length > 40) base = base.substring(0, 40).trim();
@@ -87,10 +117,12 @@ enum DlStatus { running, done, failed, canceled }
 
 class Download {
   Download({required this.id, required this.url, required this.title, required this.path, required this.referer,
-      this.status = DlStatus.running, this.received = 0, this.total = 0, DateTime? created})
+      this.yt, this.status = DlStatus.running, this.received = 0, this.total = 0, DateTime? created})
       : created = created ?? DateTime.now();
   final int id;
   final String url, title, path, referer;
+  /// For YouTube links: 'video' (with sound) or 'audio'.
+  final String? yt;
   DlStatus status;
   int received, total;
   final DateTime created;
@@ -101,11 +133,11 @@ class Download {
   double? get progress => total > 0 ? received / total : null;
 
   Map<String, dynamic> toJson() => {
-        'id': id, 'url': url, 'title': title, 'path': path, 'referer': referer,
+        'id': id, 'url': url, 'title': title, 'path': path, 'referer': referer, 'yt': yt,
         'status': status.name, 'received': received, 'total': total, 'created': created.toIso8601String(),
       };
   factory Download.fromJson(Map<String, dynamic> j) => Download(
-        id: j['id'], url: j['url'], title: j['title'], path: j['path'], referer: j['referer'] ?? '',
+        id: j['id'], url: j['url'], title: j['title'], path: j['path'], referer: j['referer'] ?? '', yt: j['yt'],
         status: DlStatus.values.byName(j['status']), received: j['received'], total: j['total'],
         created: DateTime.parse(j['created']),
       );
@@ -126,6 +158,7 @@ class AppState extends ChangeNotifier {
   late Directory downloadDir;
   final _notes = FlutterLocalNotificationsPlugin();
   final _dio = Dio();
+  final _yt = YoutubeExplode();
 
   bool onboarded = false, askedNotif = false, wifiOnly = false, blockAds = true, saveToGallery = true, desktopSite = false;
   String engine = 'Google', vpnConfig = '';
@@ -228,21 +261,37 @@ class AppState extends ChangeNotifier {
   void _saveDownloads() => _saveList('downloads', downloads);
 
   /// Starts a download. Returns an error message, or null when it started.
-  Future<String?> startDownload(String url, {String title = '', String referer = '', String? userAgent}) async {
+  /// Title and sizes of the two YouTube download choices (null = not offered for this video).
+  Future<({String title, int? video, int? audio})> youTubeInfo(String url) async {
+    final v = await _yt.videos.get(VideoId(youTubeId(url)!));
+    final m = await _yt.videos.streams.getManifest(v.id);
+    return (title: v.title, video: _ytPick(m, 'video')?.size.totalBytes, audio: _ytPick(m, 'audio')?.size.totalBytes);
+  }
+
+  // shortcut: YouTube only serves video+sound together up to 360p; HD needs merging separate streams with ffmpeg.
+  StreamInfo? _ytPick(StreamManifest m, String kind) {
+    if (kind == 'video') return m.muxed.isEmpty ? null : m.muxed.withHighestBitrate();
+    final mp4 = m.audioOnly.where((s) => s.container == StreamContainer.mp4);
+    return mp4.isEmpty ? null : mp4.withHighestBitrate();
+  }
+
+  /// Starts a download. Returns an error message, or null when it started.
+  Future<String?> startDownload(String url, {String title = '', String referer = '', String? userAgent, String? yt}) async {
     if (wifiOnly) {
       final c = await Connectivity().checkConnectivity();
       if (!c.contains(ConnectivityResult.wifi) && !c.contains(ConnectivityResult.ethernet)) {
         return 'Not on Wi-Fi. Turn off "Wi-Fi only" in Settings to use mobile data.';
       }
     }
-    url = cleanVideoUrl(url);
-    if (downloads.any((d) => d.url == url && d.status == DlStatus.running)) return 'Already downloading this video.';
+    if (yt == null) url = cleanVideoUrl(url);
+    if (downloads.any((d) => d.url == url && d.yt == yt && d.status == DlStatus.running)) return 'Already downloading this video.';
     final d = Download(
       id: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
       url: url,
       title: title.isEmpty ? 'Video' : title,
-      path: '${downloadDir.path}/${fileNameFor(url, title)}',
+      path: '${downloadDir.path}/${fileNameFor(url, title, ext: yt == null ? null : yt == 'audio' ? 'm4a' : 'mp4')}',
       referer: referer,
+      yt: yt,
     );
     downloads.insert(0, d);
     _saveDownloads();
@@ -254,7 +303,7 @@ class AppState extends ChangeNotifier {
   Future<void> retry(Download d) async {
     downloads.remove(d);
     _saveDownloads();
-    final err = await startDownload(d.url, title: d.title, referer: d.referer);
+    final err = await startDownload(d.url, title: d.title, referer: d.referer, yt: d.yt);
     if (err != null) {
       downloads.insert(0, d);
       notifyListeners();
@@ -264,48 +313,76 @@ class AppState extends ChangeNotifier {
   Future<void> _run(Download d, String? userAgent) async {
     d.token = CancelToken();
     var lastTick = DateTime(0);
+    void progress(int r, int t) {
+      d.received = r;
+      d.total = t;
+      final now = DateTime.now();
+      if (now.difference(lastTick).inMilliseconds < 500) return;
+      lastTick = now;
+      notifyListeners();
+      _notify(d);
+    }
+
     try {
-      await _dio.download(
-        d.url,
-        d.path,
-        cancelToken: d.token,
-        options: Options(headers: {
-          if (d.referer.isNotEmpty) 'Referer': d.referer,
-          'User-Agent': ?userAgent,
-        }),
-        onReceiveProgress: (r, t) {
-          d.received = r;
-          d.total = t;
-          final now = DateTime.now();
-          if (now.difference(lastTick).inMilliseconds < 500) return;
-          lastTick = now;
-          notifyListeners();
-          _notify(d);
-        },
-      );
+      if (d.yt != null) {
+        await _runYouTube(d, progress);
+      } else {
+        await _dio.download(
+          d.url,
+          d.path,
+          cancelToken: d.token,
+          options: Options(headers: {
+            if (d.referer.isNotEmpty) 'Referer': d.referer,
+            'User-Agent': ?userAgent,
+          }),
+          onReceiveProgress: progress,
+        );
+      }
       d.status = DlStatus.done;
       d.received = await File(d.path).length();
       if (d.total <= 0) d.total = d.received;
-      if (saveToGallery) {
+      if (saveToGallery && d.yt != 'audio') {
         try {
           if (await Gal.requestPermission(toAlbum: true)) await Gal.putVideo(d.path, album: 'VidGrab');
         } catch (e) {
           debugPrint('gallery save failed: $e');
         }
       }
-    } on DioException catch (e) {
-      d.status = CancelToken.isCancel(e) ? DlStatus.canceled : DlStatus.failed;
-      d.error = e.response != null ? 'Server said ${e.response!.statusCode}' : 'Network error';
-      _deleteFile(d.path);
     } catch (e) {
-      d.status = DlStatus.failed;
-      d.error = '$e';
+      d.status = d.token!.isCancelled ? DlStatus.canceled : DlStatus.failed;
+      d.error = switch (e) {
+        DioException(response: final r?) => 'Server said ${r.statusCode}',
+        DioException() => 'Network error',
+        RequestLimitExceededException() => 'YouTube is limiting requests. Try again later.',
+        VideoUnplayableException() => 'This YouTube video can\'t be downloaded (private, age-restricted or members-only).',
+        YoutubeExplodeException() => 'YouTube refused the download. Try again later.',
+        _ => '$e',
+      };
       _deleteFile(d.path);
     }
     d.token = null;
     _saveDownloads();
     notifyListeners();
     _notify(d);
+  }
+
+  Future<void> _runYouTube(Download d, void Function(int, int) progress) async {
+    // Stream URLs expire, so resolve them when the download actually runs.
+    final s = _ytPick(await _yt.videos.streams.getManifest(VideoId(youTubeId(d.url)!)), d.yt!);
+    if (s == null) throw const FormatException('This format is not available for this video.');
+    final total = s.size.totalBytes;
+    final out = File(d.path).openWrite();
+    var got = 0;
+    try {
+      await for (final chunk in _yt.videos.streams.get(s)) {
+        if (d.token!.isCancelled) throw StateError('canceled');
+        out.add(chunk);
+        got += chunk.length;
+        progress(got, total);
+      }
+    } finally {
+      await out.close();
+    }
   }
 
   void cancel(Download d) => d.token?.cancel();

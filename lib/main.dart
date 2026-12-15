@@ -57,8 +57,8 @@ class _OnboardingState extends State<Onboarding> {
   int _page = 0;
 
   static const _pages = [
-    (Icons.travel_explore_rounded, 'Browse any site', 'Open Instagram, TikTok, Facebook, X, Vimeo and many more right inside VidGrab.'),
-    (Icons.play_circle_fill_rounded, 'Play the video', 'Start the video you want. VidGrab spots it and the download button lights up.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy a video link from YouTube, Instagram, TikTok, Facebook, X and more, then tap Paste. VidGrab downloads it for you.'),
+    (Icons.travel_explore_rounded, 'Or browse', 'Open a site inside VidGrab and play a video. The download button lights up when a video is found.'),
     (Icons.download_for_offline_rounded, 'Tap to download', 'Pick the video, tap Download, and watch it offline in your Library.'),
     (Icons.gavel_rounded, 'Disclaimer',
         'Only download videos you own or have permission to save.\n\nGet permission from the owner before you repost videos or photos. '

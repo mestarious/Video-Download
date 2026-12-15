@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,6 +14,7 @@ import 'vpn.dart';
 
 /// (name, start URL, colour). Plain coloured tiles, no brand logos.
 const sites = [
+  ('YouTube', 'https://m.youtube.com', Color(0xFFFF0000)),
   ('Instagram', 'https://www.instagram.com', Color(0xFFE1306C)),
   ('Facebook', 'https://m.facebook.com/watch', Color(0xFF1877F2)),
   ('TikTok', 'https://www.tiktok.com', Color(0xFF111111)),
@@ -45,6 +48,9 @@ const _scanJs = r'''
     document.querySelectorAll('video, video source').forEach(function(v){
       var s=v.currentSrc||v.src; if(s && s.indexOf('blob:')!==0) out.push(s);
     });
+    document.querySelectorAll('meta[property^="og:video"], meta[name="twitter:player:stream"]').forEach(function(m){
+      if(m.content) out.push(m.content);
+    });
     (performance.getEntriesByType('resource')||[]).forEach(function(e){
       if(/\.(mp4|webm|mov|m4v|3gp|mkv)(\?|$)|mime(_type)?=video/i.test(e.name)) out.push(e.name);
     });
@@ -70,6 +76,8 @@ class BrowserScreenState extends State<BrowserScreen> {
   int _progress = 100;
   String _url = '', _title = '';
   String? _mobileUA;
+  // Set when the user pasted a link: download the first video found without asking.
+  Timer? _grab;
 
   @override
   void initState() {
@@ -78,9 +86,13 @@ class BrowserScreenState extends State<BrowserScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel('VidGrab', onMessageReceived: (m) {
         final urls = (jsonDecode(m.message) as List).cast<String>().where(isVideoUrl).map(cleanVideoUrl);
-        final before = _found.length;
-        _found.addAll(urls);
-        if (_found.length != before && mounted) setState(() {});
+        final fresh = urls.where((u) => !_found.contains(u)).toList();
+        if (fresh.isEmpty || !mounted) return;
+        setState(() => _found.addAll(fresh));
+        if (_grab?.isActive ?? false) {
+          _grab!.cancel();
+          _startDownload(fresh.first, title: _title, referer: _url);
+        }
       })
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (r) {
@@ -125,7 +137,8 @@ class BrowserScreenState extends State<BrowserScreen> {
     });
   }
 
-  void load(String input) {
+  /// Opens [input] (a link or search words). With [grab], a pasted link downloads its video straight away.
+  void load(String input, {bool grab = false}) {
     final url = toUrl(input, app.engine);
     FocusManager.instance.primaryFocus?.unfocus();
     if (isVideoUrl(url)) {
@@ -133,9 +146,24 @@ class BrowserScreenState extends State<BrowserScreen> {
       _startDownload(url, title: Uri.parse(url).pathSegments.lastOrNull ?? 'Video', referer: '');
       return;
     }
+    if (grab && youTubeId(url) != null) {
+      _showYouTube(url);
+      return;
+    }
+    _grab?.cancel();
+    if (grab && !searchEngines.values.any(url.startsWith)) {
+      _toast('Looking for the video…');
+      _grab = Timer(const Duration(seconds: 25), () {
+        if (mounted) _toast('Couldn\'t find the video automatically. Press play on it, then tap Download.');
+      });
+    }
     setState(() => _browsing = true);
     _web.loadRequest(Uri.parse(url));
   }
+
+  void _toast(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
 
   /// Handles the system back button. Returns true when it was consumed.
   Future<bool> goBack() async {
@@ -149,19 +177,73 @@ class BrowserScreenState extends State<BrowserScreen> {
   }
 
   void _goHome() => setState(() {
+        _grab?.cancel();
         _browsing = false;
         _found.clear();
         _input.clear();
         _web.loadRequest(Uri.parse('about:blank'));
       });
 
-  Future<void> _startDownload(String url, {required String title, required String referer}) async {
+  Future<void> _startDownload(String url, {required String title, required String referer, String? yt}) async {
     final ua = app.desktopSite ? _desktopUA : _mobileUA;
-    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(err ?? 'Download started. Check the Downloads tab.'), behavior: SnackBarBehavior.floating));
+    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua, yt: yt);
+    if (mounted) _toast(err ?? 'Download started. Check the Downloads tab.');
+  }
+
+  void _showYouTube(String url) {
+    final info = app.youTubeInfo(url);
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+          child: FutureBuilder(
+            future: info,
+            builder: (c, snap) {
+              if (snap.hasError) {
+                return const ListTile(
+                  leading: Icon(Icons.error_outline_rounded),
+                  title: Text('YouTube didn\'t respond'),
+                  subtitle: Text('The video may be private or age-restricted, or YouTube is busy. Try again in a minute.'),
+                );
+              }
+              final i = snap.data;
+              if (i == null) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3)),
+                    SizedBox(width: 16),
+                    Text('Getting video info…'),
+                  ]),
+                );
+              }
+              Widget option(IconData icon, String label, int? size, String kind) => ListTile(
+                    enabled: size != null,
+                    leading: CircleAvatar(child: Icon(icon)),
+                    title: Text(label),
+                    subtitle: Text(size == null ? 'Not available for this video' : fmtBytes(size)),
+                    trailing: const Icon(Icons.download_rounded),
+                    onTap: () {
+                      Navigator.pop(c);
+                      _startDownload(url, title: i.title, referer: '', yt: kind);
+                    },
+                  );
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                option(Icons.movie_rounded, 'Video with sound (MP4, 360p)', i.video, 'video'),
+                option(Icons.music_note_rounded, 'Audio only (M4A)', i.audio, 'audio'),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   void _showFound() {
@@ -243,7 +325,7 @@ class BrowserScreenState extends State<BrowserScreen> {
           titleSpacing: _browsing ? 0 : null,
           leading: _browsing ? IconButton(tooltip: 'Home', icon: const Icon(Icons.home_rounded), onPressed: _goHome) : null,
           title: _browsing
-              ? _UrlField(controller: _input, onSubmit: load, compact: true)
+              ? _UrlField(controller: _input, onSubmit: (v) => load(v, grab: true), compact: true)
               : const Text('VidGrab', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26)),
           actions: [
             if (_browsing) IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh_rounded), onPressed: _web.reload),
@@ -281,21 +363,21 @@ class BrowserScreenState extends State<BrowserScreen> {
               : null,
         ),
         body: IndexedStack(index: _browsing ? 1 : 0, children: [
-          _StartPage(input: _input, onOpen: load),
+          _StartPage(input: _input, onOpen: load, onPaste: (v) => load(v, grab: true)),
           WebViewWidget(controller: _web),
         ]),
         floatingActionButton: _browsing
             ? FloatingActionButton.extended(
-                onPressed: _showFound,
-                backgroundColor: _found.isEmpty ? cs.surfaceContainerHighest : accent,
-                foregroundColor: _found.isEmpty ? cs.onSurfaceVariant : Colors.white,
+                onPressed: youTubeId(_url) != null ? () => _showYouTube(_url) : _showFound,
+                backgroundColor: _found.isEmpty && youTubeId(_url) == null ? cs.surfaceContainerHighest : accent,
+                foregroundColor: _found.isEmpty && youTubeId(_url) == null ? cs.onSurfaceVariant : Colors.white,
                 icon: Badge(
                     isLabelVisible: _found.isNotEmpty,
                     backgroundColor: Colors.white,
                     textColor: accent,
                     label: Text('${_found.length}'),
                     child: const Icon(Icons.download_rounded)),
-                label: Text(_found.isEmpty ? 'Looking…' : 'Download'),
+                label: Text(_found.isEmpty && youTubeId(_url) == null ? 'Looking…' : 'Download'),
               )
             : null,
       ),
@@ -303,49 +385,94 @@ class BrowserScreenState extends State<BrowserScreen> {
   }
 }
 
-class _UrlField extends StatelessWidget {
+class _UrlField extends StatefulWidget {
   const _UrlField({required this.controller, required this.onSubmit, this.compact = false});
   final TextEditingController controller;
   final void Function(String) onSubmit;
   final bool compact;
+  @override
+  State<_UrlField> createState() => _UrlFieldState();
+}
+
+class _UrlFieldState extends State<_UrlField> {
+  // Previous and current text, tracked for every change (typed or set by the browser).
+  late String _prev = widget.controller.text, _cur = _prev;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_track);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_track);
+    super.dispose();
+  }
+
+  void _track() {
+    final t = widget.controller.text;
+    if (t == _cur) return;
+    _prev = _cur;
+    _cur = t;
+  }
+
+  void _submit(String v) => v.trim().isEmpty ? null : widget.onSubmit(v.trim());
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Copy a video link first, then tap Paste.'), behavior: SnackBarBehavior.floating));
+      return;
+    }
+    widget.controller.text = text;
+    _submit(text);
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final c = widget.controller;
     return TextField(
-      controller: controller,
+      controller: c,
       keyboardType: TextInputType.url,
       textInputAction: TextInputAction.go,
       autocorrect: false,
-      onSubmitted: (v) => v.trim().isEmpty ? null : onSubmit(v),
-      onTap: () => controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length),
+      onSubmitted: _submit,
+      onChanged: (v) {
+        // A whole link arriving at once means it was pasted: start right away.
+        if (insertedLength(_prev, v) > 8 && RegExp(r'^\s*https?://\S+\s*$').hasMatch(v)) _submit(v);
+      },
+      onTap: () => c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length),
       decoration: InputDecoration(
-        hintText: 'Paste a link or search',
-        isDense: compact,
+        hintText: 'Paste a video link or search',
+        isDense: widget.compact,
         filled: true,
-        fillColor: compact ? cs.surfaceContainerHigh : cs.surface,
-        prefixIcon: const Icon(Icons.link_rounded),
-        suffixIcon: compact
+        fillColor: widget.compact ? cs.surfaceContainerHigh : cs.surface,
+        prefixIcon: IconButton(tooltip: 'Paste link', icon: const Icon(Icons.content_paste_rounded), onPressed: _paste),
+        suffixIcon: widget.compact
             ? null
             : Padding(
                 padding: const EdgeInsets.all(6),
                 child: IconButton.filled(
-                  tooltip: 'Go',
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  onPressed: () => controller.text.trim().isEmpty ? null : onSubmit(controller.text),
+                  tooltip: 'Download',
+                  icon: const Icon(Icons.download_rounded),
+                  onPressed: () => _submit(c.text),
                 ),
               ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
-        contentPadding: EdgeInsets.symmetric(vertical: compact ? 10 : 18),
+        contentPadding: EdgeInsets.symmetric(vertical: widget.compact ? 10 : 18),
       ),
     );
   }
 }
 
 class _StartPage extends StatelessWidget {
-  const _StartPage({required this.input, required this.onOpen});
+  const _StartPage({required this.input, required this.onOpen, required this.onPaste});
   final TextEditingController input;
-  final void Function(String) onOpen;
+  final void Function(String) onOpen, onPaste;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +487,7 @@ class _StartPage extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Save videos\nin 3 taps', style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, height: 1.1)),
           const SizedBox(height: 14),
-          for (final (i, s) in ['Open a site below', 'Play the video', 'Tap the red Download button'].indexed)
+          for (final (i, s) in ['Copy a video link (YouTube too)', 'Tap Paste below', 'Done! It downloads by itself'].indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(children: [
@@ -372,7 +499,7 @@ class _StartPage extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 16),
-      _UrlField(controller: input, onSubmit: onOpen),
+      _UrlField(controller: input, onSubmit: onPaste),
       const SizedBox(height: 20),
       Text('Popular sites', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
       const SizedBox(height: 12),

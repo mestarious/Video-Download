@@ -195,8 +195,8 @@ class HowToScreen extends StatelessWidget {
   const HowToScreen({super.key});
 
   static const _steps = [
-    (Icons.touch_app_rounded, 'Open a site', 'Tap a site on the Browse tab, or paste a post link into the search bar. Sign in if the site asks.'),
-    (Icons.play_circle_outline_rounded, 'Play the video', 'Open the post and start the video so the site loads it.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in YouTube, Instagram, TikTok or any app (Share → Copy link). In VidGrab tap the Paste button. YouTube asks video or audio; other sites start downloading by themselves.'),
+    (Icons.play_circle_outline_rounded, 'Or browse and play', 'Tap a site on the Browse tab, sign in if needed, open the post and start the video.'),
     (Icons.download_rounded, 'Tap Download', 'The button at the bottom turns red and shows how many videos were found. Tap it, then tap Get.'),
     (Icons.video_library_rounded, 'Watch offline', 'Follow progress in Downloads. Finished videos are in your Library and, if turned on, your gallery.'),
     (Icons.tips_and_updates_outlined, 'Tips', 'Nothing found? Try "Desktop site" in the ⋮ menu, or reload the page and play the video again. '
@@ -238,7 +238,9 @@ const disclaimerText = '''Only download videos you own or have permission to sav
 
 Get permission from the owner before you repost videos or photos. Downloading or re-uploading content without permission, and any violation of intellectual property rights, is the sole responsibility of the user.
 
-VidGrab is not affiliated with, endorsed by, or connected to Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
+Downloading from YouTube may break YouTube's Terms of Service; only save videos you have the right to save.
+
+VidGrab is not affiliated with, endorsed by, or connected to YouTube, Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
 
 const privacyText = '''VidGrab works entirely on your device.
 

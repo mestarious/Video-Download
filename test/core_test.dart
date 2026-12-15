@@ -44,4 +44,23 @@ void main() {
     expect(wgEndpointHost(ok.replaceFirst(RegExp(r'Endpoint.*'), '')), isNull);
     expect(wgEndpointHost('hello'), isNull);
   });
+
+  test('youTubeId', () {
+    expect(youTubeId('https://www.youtube.com/watch?v=jNQXAC9IVRw&t=5s'), 'jNQXAC9IVRw');
+    expect(youTubeId('https://m.youtube.com/watch?v=jNQXAC9IVRw'), 'jNQXAC9IVRw');
+    expect(youTubeId('https://youtu.be/jNQXAC9IVRw?si=abc'), 'jNQXAC9IVRw');
+    expect(youTubeId('https://youtube.com/shorts/jNQXAC9IVRw?si=abc'), 'jNQXAC9IVRw');
+    expect(youTubeId('https://www.youtube.com/live/jNQXAC9IVRw'), 'jNQXAC9IVRw');
+    expect(youTubeId('https://www.youtube.com/'), isNull);
+    expect(youTubeId('https://www.youtube.com/@channel'), isNull);
+    expect(youTubeId('https://notyoutube.com/watch?v=jNQXAC9IVRw'), isNull);
+    expect(fileNameFor('https://youtu.be/x', 'Song', ext: 'm4a'), endsWith('.m4a'));
+  });
+
+  test('insertedLength', () {
+    expect(insertedLength('', 'https://youtu.be/abc'), 20);
+    expect(insertedLength('https://x.com/a', 'https://x.com/ab'), 1);
+    expect(insertedLength('https://x.com/a', 'https://youtu.be/jNQXAC9IVRw'), greaterThan(8));
+    expect(insertedLength('abc', 'ab'), 0);
+  });
 }

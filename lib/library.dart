@@ -139,7 +139,7 @@ class LibraryScreen extends StatelessWidget {
                       width: 56,
                       height: 56,
                       decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(14)),
-                      child: Icon(missing ? Icons.broken_image_outlined : Icons.play_arrow_rounded, size: 32),
+                      child: Icon(missing ? Icons.broken_image_outlined : d.yt == 'audio' ? Icons.music_note_rounded : Icons.play_arrow_rounded, size: 32),
                     ),
                     title: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(missing ? 'File was deleted' : '${fmtBytes(d.received)} · ${MaterialLocalizations.of(context).formatShortDate(d.created)}'),
