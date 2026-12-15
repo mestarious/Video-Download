@@ -164,7 +164,7 @@ class AppState extends ChangeNotifier {
   final _yt = YoutubeExplode();
 
   bool onboarded = false, askedNotif = false, wifiOnly = false, blockAds = true, saveToGallery = true, desktopSite = false;
-  String engine = 'Google', vpnConfig = '';
+  String engine = 'Google';
   List<Visit> history = [], bookmarks = [];
   List<Download> downloads = [];
 
@@ -177,7 +177,7 @@ class AppState extends ChangeNotifier {
     saveToGallery = _p.getBool('saveToGallery') ?? true;
     desktopSite = _p.getBool('desktopSite') ?? false;
     engine = _p.getString('engine') ?? 'Google';
-    vpnConfig = _p.getString('vpnConfig') ?? '';
+    _p.remove('vpnConfig'); // the VPN was removed; don't keep its private key around
     history = _list('history', Visit.fromJson);
     bookmarks = _list('bookmarks', Visit.fromJson);
     final base = Platform.isAndroid ? await getExternalStorageDirectory() : null;
@@ -210,7 +210,6 @@ class AppState extends ChangeNotifier {
       case 'saveToGallery': saveToGallery = v as bool;
       case 'desktopSite': desktopSite = v as bool;
       case 'engine': engine = v as String;
-      case 'vpnConfig': vpnConfig = v as String;
     }
     v is bool ? _p.setBool(key, v) : _p.setString(key, v as String);
     notifyListeners();

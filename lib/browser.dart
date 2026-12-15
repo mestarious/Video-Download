@@ -10,7 +10,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'core.dart';
 import 'main.dart';
 import 'settings.dart';
-import 'vpn.dart';
 
 /// (name, start URL, colour). Plain coloured tiles, no brand logos.
 const sites = [
@@ -333,14 +332,6 @@ class BrowserScreenState extends State<BrowserScreen> {
               : const Text('VidGrab', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26)),
           actions: [
             if (_browsing) IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh_rounded), onPressed: _web.reload),
-            ListenableBuilder(
-              listenable: vpn,
-              builder: (context, _) => IconButton(
-                tooltip: vpn.on ? 'VPN on' : 'VPN',
-                icon: Icon(vpn.on ? Icons.shield_rounded : Icons.shield_outlined, color: vpn.on ? Colors.green : null),
-                onPressed: () => VpnScreen.open(context),
-              ),
-            ),
             if (!_browsing) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
             PopupMenuButton<String>(
               onSelected: _menu,

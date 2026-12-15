@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'core.dart';
-import 'vpn.dart';
 
 void shareApp() => SharePlus.instance.share(ShareParams(
     text: 'I save videos from Instagram, TikTok, Facebook, X and more with VidGrab. Give it a try!', subject: 'VidGrab'));
@@ -32,7 +31,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800))),
         body: ListenableBuilder(
-          listenable: Listenable.merge([app, vpn]),
+          listenable: app,
           builder: (context, _) => ListView(padding: const EdgeInsets.only(bottom: 32), children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -64,13 +63,6 @@ class SettingsScreen extends StatelessWidget {
               ),
             ]),
             _section(context, 'Browser', [
-              ListTile(
-                leading: const Icon(Icons.shield_outlined),
-                title: const Text('VPN (WireGuard)'),
-                subtitle: Text(vpn.on ? 'Connected' : app.vpnConfig.isEmpty ? 'Not set up' : 'Off'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => VpnScreen.open(context),
-              ),
               SwitchListTile(
                 secondary: const Icon(Icons.block_rounded),
                 title: const Text('Block ads & pop-ups'),
@@ -195,7 +187,7 @@ class HowToScreen extends StatelessWidget {
   const HowToScreen({super.key});
 
   static const _steps = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in YouTube, Instagram, TikTok or any app (Share → Copy link). In VidGrab tap the Paste button. YouTube asks video or audio; other sites start downloading by themselves.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in YouTube, Instagram, TikTok or any app (Share, then Copy link). In VidGrab tap the Paste button. YouTube asks video or audio; other sites start downloading by themselves.'),
     (Icons.play_circle_outline_rounded, 'Or browse and play', 'Tap a site on the Browse tab, sign in if needed, open the post and start the video.'),
     (Icons.download_rounded, 'Tap Download', 'The button at the bottom turns red and shows how many videos were found. Tap it, then tap Get.'),
     (Icons.video_library_rounded, 'Watch offline', 'Follow progress in Downloads. Finished videos are in your Library and, if turned on, your gallery.'),
