@@ -187,7 +187,7 @@ class HowToScreen extends StatelessWidget {
   const HowToScreen({super.key});
 
   static const _steps = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in YouTube, Instagram, TikTok or any app (Share, then Copy link). In VidGrab tap the Paste button. YouTube asks video or audio; other sites start downloading by themselves.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in any app (Share, then Copy link). In VidGrab tap the Paste button. Some links let you pick a quality (4K, 1080p, 720p… or audio only); others start downloading by themselves.'),
     (Icons.play_circle_outline_rounded, 'Or browse and play', 'Tap a site on the Browse tab, sign in if needed, open the post and start the video.'),
     (Icons.download_rounded, 'Tap Download', 'The button at the bottom turns red and shows how many videos were found. Tap it, then tap Get.'),
     (Icons.video_library_rounded, 'Watch offline', 'Follow progress in Downloads. Finished videos are in your Library and, if turned on, your gallery.'),
@@ -230,9 +230,7 @@ const disclaimerText = '''Only download videos you own or have permission to sav
 
 Get permission from the owner before you repost videos or photos. Downloading or re-uploading content without permission, and any violation of intellectual property rights, is the sole responsibility of the user.
 
-Downloading from YouTube may break YouTube's Terms of Service; only save videos you have the right to save.
-
-VidGrab is not affiliated with, endorsed by, or connected to YouTube, Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
+VidGrab is not affiliated with, endorsed by, or connected to Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
 
 const privacyText = '''VidGrab works entirely on your device.
 

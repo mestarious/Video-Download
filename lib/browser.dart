@@ -13,7 +13,6 @@ import 'settings.dart';
 
 /// (name, start URL, colour). Plain coloured tiles, no brand logos.
 const sites = [
-  ('YouTube', 'https://m.youtube.com', Color(0xFFFF0000)),
   ('Instagram', 'https://www.instagram.com', Color(0xFFE1306C)),
   ('Facebook', 'https://m.facebook.com/watch', Color(0xFF1877F2)),
   ('TikTok', 'https://www.tiktok.com', Color(0xFF111111)),
@@ -187,12 +186,13 @@ class BrowserScreenState extends State<BrowserScreen> {
         _web.loadRequest(Uri.parse('about:blank'));
       });
 
-  Future<void> _startDownload(String url, {required String title, required String referer, String? yt}) async {
+  Future<void> _startDownload(String url, {required String title, required String referer, String? yt, String? ext}) async {
     final ua = app.desktopSite ? _desktopUA : _mobileUA;
-    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua, yt: yt);
+    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua, yt: yt, ext: ext);
     if (mounted) _toast(err ?? 'Download started. Check the Downloads tab.');
   }
 
+  /// Quality choices for a pasted YouTube link.
   void _showYouTube(String url) {
     final info = app.youTubeInfo(url)..ignore(); // errors are shown by the FutureBuilder
     showModalBottomSheet(
@@ -207,8 +207,8 @@ class BrowserScreenState extends State<BrowserScreen> {
               if (snap.hasError) {
                 return const ListTile(
                   leading: Icon(Icons.error_outline_rounded),
-                  title: Text('YouTube didn\'t respond'),
-                  subtitle: Text('The video may be private or age-restricted, or YouTube is busy. Try again in a minute.'),
+                  title: Text('Couldn\'t get this video'),
+                  subtitle: Text('The video may be private or age-restricted, or the site is busy. Try again in a minute.'),
                 );
               }
               final i = snap.data;
@@ -222,26 +222,33 @@ class BrowserScreenState extends State<BrowserScreen> {
                   ]),
                 );
               }
-              Widget option(IconData icon, String label, int? size, String kind) => ListTile(
-                    enabled: size != null,
-                    leading: CircleAvatar(child: Icon(icon)),
-                    title: Text(label),
-                    subtitle: Text(size == null ? 'Not available for this video' : fmtBytes(size)),
-                    trailing: const Icon(Icons.download_rounded),
-                    onTap: () {
-                      Navigator.pop(c);
-                      _startDownload(url, title: i.title, referer: '', yt: kind);
-                    },
-                  );
-              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                ),
-                option(Icons.movie_rounded, 'Video with sound (MP4, 360p)', i.video, 'video'),
-                option(Icons.music_note_rounded, 'Audio only (M4A)', i.audio, 'audio'),
-              ]);
+              return ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .7),
+                child: ListView(shrinkWrap: true, children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text('Choose a quality', style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                  if (i.options.isEmpty)
+                    const ListTile(leading: Icon(Icons.block_rounded), title: Text('No downloadable quality for this video')),
+                  for (final o in i.options)
+                    ListTile(
+                      leading: CircleAvatar(child: Icon(o.yt == 'audio' ? Icons.music_note_rounded : Icons.movie_rounded)),
+                      title: Text(o.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${o.ext.toUpperCase()} · ${fmtBytes(o.bytes)}'),
+                      trailing: const Icon(Icons.download_rounded),
+                      onTap: () {
+                        Navigator.pop(c);
+                        _startDownload(url, title: i.title, referer: '', yt: o.yt, ext: o.ext);
+                      },
+                    ),
+                ]),
+              );
             },
           ),
         ),
@@ -278,7 +285,7 @@ class BrowserScreenState extends State<BrowserScreen> {
               ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.movie_rounded)),
                 title: Text(_title.isEmpty ? 'Video ${i + 1}' : '$_title (${i + 1})', maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(Uri.parse(u).host, maxLines: 1),
+                subtitle: Text([?guessQuality(u), Uri.parse(u).host].join(' · '), maxLines: 1),
                 trailing: FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                   onPressed: () {
@@ -363,16 +370,16 @@ class BrowserScreenState extends State<BrowserScreen> {
         ]),
         floatingActionButton: _browsing
             ? FloatingActionButton.extended(
-                onPressed: youTubeId(_url) != null ? () => _showYouTube(_url) : _showFound,
-                backgroundColor: _found.isEmpty && youTubeId(_url) == null ? cs.surfaceContainerHighest : accent,
-                foregroundColor: _found.isEmpty && youTubeId(_url) == null ? cs.onSurfaceVariant : Colors.white,
+                onPressed: _showFound,
+                backgroundColor: _found.isEmpty ? cs.surfaceContainerHighest : accent,
+                foregroundColor: _found.isEmpty ? cs.onSurfaceVariant : Colors.white,
                 icon: Badge(
                     isLabelVisible: _found.isNotEmpty,
                     backgroundColor: Colors.white,
                     textColor: accent,
                     label: Text('${_found.length}'),
                     child: const Icon(Icons.download_rounded)),
-                label: Text(_found.isEmpty && youTubeId(_url) == null ? 'Looking…' : 'Download'),
+                label: Text(_found.isEmpty ? 'Looking…' : 'Download'),
               )
             : null,
       ),
@@ -482,7 +489,7 @@ class _StartPage extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Save videos\nin 3 taps', style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, height: 1.1)),
           const SizedBox(height: 14),
-          for (final (i, s) in ['Copy a video link (YouTube too)', 'Tap Paste below', 'Done! It downloads by itself'].indexed)
+          for (final (i, s) in ['Copy a video link', 'Tap Paste below', 'Pick a quality, done!'].indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(children: [

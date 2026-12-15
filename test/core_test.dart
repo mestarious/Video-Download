@@ -62,4 +62,19 @@ void main() {
     final back = Download.fromJson(d.toJson(), Directory('/new/container/VidGrab'));
     expect(back.path, '/new/container/VidGrab/clip_1.mp4');
   });
+
+  test('qualities', () {
+    expect(qualityName(2160), '4K (2160p)');
+    expect(qualityName(1440), '2K (1440p)');
+    expect(qualityName(1080), 'Full HD (1080p)');
+    expect(qualityName(720), 'HD (720p)');
+    expect(qualityName(480), '480p');
+    expect(youTubeExt([('mp4', 'avc1.640028'), ('webm', 'vp9')], ios: false), 'mp4');
+    expect(youTubeExt([('webm', 'vp9')], ios: false), 'webm');
+    expect(youTubeExt([('webm', 'vp9')], ios: true), isNull); // iPhone can't play VP9
+    expect(youTubeExt([('mp4', 'av01.0.08M.08')], ios: false), isNull);
+    expect(guessQuality('https://cdn.x/v/clip_720p.mp4'), '720p');
+    expect(guessQuality('https://cdn.x/1280x720/v.mp4'), '720p');
+    expect(guessQuality('https://cdn.x/v/2024/v.mp4'), isNull);
+  });
 }

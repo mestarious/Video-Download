@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:gal/gal.dart';
@@ -80,6 +82,30 @@ int insertedLength(String before, String after) {
   return after.length - p - q;
 }
 
+/// Friendly name for a video height: 2160 → "4K (2160p)".
+String qualityName(int height) => switch (height) {
+      >= 2160 => '4K (${height}p)',
+      >= 1440 => '2K (${height}p)',
+      >= 1080 => 'Full HD (${height}p)',
+      >= 720 => 'HD (${height}p)',
+      _ => '${height}p',
+    };
+
+/// Which file type to save a YouTube quality as, from the picture-only streams offered at that height
+/// as (container, codec) pairs: H.264 MP4 plays everywhere; VP9 WebM plays on Android only.
+String? youTubeExt(Iterable<(String, String)> streams, {required bool ios}) {
+  if (streams.any((s) => s.$1 == 'mp4' && s.$2.startsWith('avc1'))) return 'mp4';
+  if (!ios && streams.any((s) => s.$1 == 'webm')) return 'webm';
+  return null;
+}
+
+/// The quality a video URL names, such as "720p" for ".../clip_720p.mp4" or "...1280x720...", if any.
+String? guessQuality(String url) {
+  final m = RegExp(r'(?:^|[^\d])(\d{3,4})p(?:[^a-z]|$)').firstMatch(url) ?? RegExp(r'\d{3,4}x(\d{3,4})').firstMatch(url);
+  final h = int.tryParse(m?.group(1) ?? '');
+  return h != null && h >= 144 && h <= 4320 ? '${h}p' : null;
+}
+
 /// A safe file name for a downloaded video.
 String fileNameFor(String url, String title, {String? ext}) {
   ext ??= _videoExt.firstWhere((e) => Uri.parse(url).path.toLowerCase().endsWith('.$e'), orElse: () => 'mp4');
@@ -115,6 +141,9 @@ bool isAdUrl(String url) {
 
 // ---------------------------------------------------------------- models
 
+/// One YouTube download choice: [yt] is stored on the Download, [ext] is the file type.
+typedef YtOption = ({String label, String yt, String ext, int bytes});
+
 enum DlStatus { running, done, failed, canceled }
 
 class Download {
@@ -123,7 +152,7 @@ class Download {
       : created = created ?? DateTime.now();
   final int id;
   final String url, title, path, referer;
-  /// For YouTube links: 'video' (with sound) or 'audio'.
+  /// For YouTube links: 'audio', 'video' (360p with sound) or a picture height such as '1080'.
   final String? yt;
   DlStatus status;
   int received, total;
@@ -262,22 +291,48 @@ class AppState extends ChangeNotifier {
   // ---- downloads
   void _saveDownloads() => _saveList('downloads', downloads);
 
-  /// Title and sizes of the two YouTube download choices (null = not offered for this video).
-  Future<({String title, int? video, int? audio})> youTubeInfo(String url) async {
+  /// Title and download choices of a YouTube video, best quality first, audio last.
+  Future<({String title, List<YtOption> options})> youTubeInfo(String url) async {
     final v = await _yt.videos.get(VideoId(youTubeId(url)!));
     final m = await _yt.videos.streams.getManifest(v.id);
-    return (title: v.title, video: _ytPick(m, 'video')?.size.totalBytes, audio: _ytPick(m, 'audio')?.size.totalBytes);
+    final options = <YtOption>[];
+    final heights = m.videoOnly.map((s) => s.videoResolution.height).toSet().toList()..sort((a, b) => b - a);
+    for (final h in heights) {
+      final ext = youTubeExt(
+          m.videoOnly.where((s) => s.videoResolution.height == h).map((s) => (s.container.name, s.videoCodec)),
+          ios: Platform.isIOS);
+      if (ext == null) continue;
+      final (video, audio) = _ytPick(m, '$h', ext);
+      if (video != null && audio != null) {
+        options.add((label: qualityName(h), yt: '$h', ext: ext, bytes: video.size.totalBytes + audio.size.totalBytes));
+      }
+    }
+    if (options.isEmpty && m.muxed.isNotEmpty) {
+      options.add((label: '360p', yt: 'video', ext: 'mp4', bytes: m.muxed.withHighestBitrate().size.totalBytes));
+    }
+    final (audio, _) = _ytPick(m, 'audio', 'm4a');
+    if (audio != null) options.add((label: 'Audio only (M4A)', yt: 'audio', ext: 'm4a', bytes: audio.size.totalBytes));
+    return (title: v.title, options: options);
   }
 
-  // shortcut: YouTube only serves video+sound together up to 360p; HD needs merging separate streams with ffmpeg.
-  StreamInfo? _ytPick(StreamManifest m, String kind) {
-    if (kind == 'video') return m.muxed.isEmpty ? null : m.muxed.withHighestBitrate();
-    final mp4 = m.audioOnly.where((s) => s.container == StreamContainer.mp4);
-    return mp4.isEmpty ? null : mp4.withHighestBitrate();
+  /// The stream(s) for a choice: (picture or whole file, separate sound to merge in or null).
+  (StreamInfo?, StreamInfo?) _ytPick(StreamManifest m, String yt, String ext) {
+    StreamInfo? best(Iterable<StreamInfo> l) => l.isEmpty ? null : l.withHighestBitrate();
+    final mp4Audio = best(m.audioOnly.where((s) => s.container == StreamContainer.mp4));
+    if (yt == 'audio') return (mp4Audio, null);
+    if (yt == 'video') return (best(m.muxed), null);
+    final h = int.parse(yt);
+    final webm = ext == 'webm';
+    final video = best(m.videoOnly.where((s) =>
+        s.videoResolution.height == h &&
+        (webm ? s.container == StreamContainer.webM : s.container == StreamContainer.mp4 && s.videoCodec.startsWith('avc1'))));
+    final audio = webm ? best(m.audioOnly.where((s) => s.container == StreamContainer.webM)) : mp4Audio;
+    return (video, audio);
   }
 
   /// Starts a download. Returns an error message, or null when it started.
-  Future<String?> startDownload(String url, {String title = '', String referer = '', String? userAgent, String? yt}) async {
+  Future<String?> startDownload(String url,
+      {String title = '', String referer = '', String? userAgent, String? yt, String? ext}) async {
     if (wifiOnly) {
       final c = await Connectivity().checkConnectivity();
       if (!c.contains(ConnectivityResult.wifi) && !c.contains(ConnectivityResult.ethernet)) {
@@ -290,7 +345,7 @@ class AppState extends ChangeNotifier {
       id: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
       url: url,
       title: title.isEmpty ? 'Video' : title,
-      path: '${downloadDir.path}/${fileNameFor(url, title, ext: yt == null ? null : yt == 'audio' ? 'm4a' : 'mp4')}',
+      path: '${downloadDir.path}/${fileNameFor(url, title, ext: ext ?? (yt == null ? null : yt == 'audio' ? 'm4a' : 'mp4'))}',
       referer: referer,
       yt: yt,
     );
@@ -304,7 +359,7 @@ class AppState extends ChangeNotifier {
   Future<void> retry(Download d) async {
     downloads.remove(d);
     _saveDownloads();
-    final err = await startDownload(d.url, title: d.title, referer: d.referer, yt: d.yt);
+    final err = await startDownload(d.url, title: d.title, referer: d.referer, yt: d.yt, ext: d.path.split('.').last);
     if (err != null) {
       downloads.insert(0, d);
       notifyListeners();
@@ -354,9 +409,9 @@ class AppState extends ChangeNotifier {
       d.error = switch (e) {
         DioException(response: final r?) => 'Server said ${r.statusCode}',
         DioException() => 'Network error',
-        RequestLimitExceededException() => 'YouTube is limiting requests. Try again later.',
-        VideoUnplayableException() => 'This YouTube video can\'t be downloaded (private, age-restricted or members-only).',
-        YoutubeExplodeException() => 'YouTube refused the download. Try again later.',
+        RequestLimitExceededException() => 'The site is limiting requests. Try again later.',
+        VideoUnplayableException() => 'This video can\'t be downloaded (private, age-restricted or members-only).',
+        YoutubeExplodeException() => 'The site refused the download. Try again later.',
         _ => '$e',
       };
       _deleteFile(d.path);
@@ -369,11 +424,33 @@ class AppState extends ChangeNotifier {
 
   Future<void> _runYouTube(Download d, void Function(int, int) progress) async {
     // Stream URLs expire, so resolve them when the download actually runs.
-    final s = _ytPick(await _yt.videos.streams.getManifest(VideoId(youTubeId(d.url)!)), d.yt!);
-    if (s == null) throw const FormatException('This format is not available for this video.');
-    final total = s.size.totalBytes;
-    final out = File(d.path).openWrite();
-    var got = 0;
+    final m = await _yt.videos.streams.getManifest(VideoId(youTubeId(d.url)!));
+    final (main, sound) = _ytPick(m, d.yt!, d.path.split('.').last);
+    if (main == null) throw const FormatException('This quality is no longer offered for this video.');
+    final total = main.size.totalBytes + (sound?.size.totalBytes ?? 0);
+    if (sound == null) {
+      await _ytSave(d, main, d.path, 0, total, progress);
+      return;
+    }
+    // HD: YouTube sends picture and sound separately; join them without re-encoding.
+    final v = '${d.path}.video', a = '${d.path}.audio';
+    try {
+      await _ytSave(d, main, v, 0, total, progress);
+      await _ytSave(d, sound, a, main.size.totalBytes, total, progress);
+      final session = await FFmpegKit.executeWithArguments(
+          ['-y', '-i', v, '-i', a, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', d.path]);
+      if (!ReturnCode.isSuccess(await session.getReturnCode())) {
+        throw const FormatException('Could not join picture and sound.');
+      }
+    } finally {
+      _deleteFile(v);
+      _deleteFile(a);
+    }
+  }
+
+  Future<void> _ytSave(Download d, StreamInfo s, String path, int done, int total, void Function(int, int) progress) async {
+    final out = File(path).openWrite();
+    var got = done;
     try {
       await for (final chunk in _yt.videos.streams.get(s)) {
         if (d.token!.isCancelled) throw StateError('canceled');
