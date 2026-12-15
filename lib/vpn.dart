@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wireguard_flutter/wireguard_flutter.dart';
@@ -26,7 +26,7 @@ class Vpn extends ChangeNotifier {
   bool _ready = false;
   String? error;
 
-  bool get supported => Platform.isAndroid;
+  bool get supported => defaultTargetPlatform == TargetPlatform.android;
   bool get on => stage == VpnStage.connected;
   bool get busy => stage == VpnStage.connecting || stage == VpnStage.preparing || stage == VpnStage.disconnecting;
 

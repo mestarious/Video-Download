@@ -14,7 +14,7 @@ Future<void> main() async {
   runApp(const VidGrabApp());
 }
 
-ThemeData _theme(Brightness b) {
+ThemeData appTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b, primary: b == Brightness.light ? brand : null);
   return ThemeData(
     colorScheme: scheme,
@@ -35,8 +35,8 @@ class VidGrabApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'VidGrab',
         debugShowCheckedModeBanner: false,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
         home: ListenableBuilder(
           listenable: app,
           builder: (_, _) => app.onboarded ? const Shell() : const Onboarding(),

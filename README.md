@@ -33,3 +33,8 @@ flutter build ipa                    # iOS (needs a Mac with Xcode + Apple devel
 - The ad blocker only stops redirects to known ad sites. It does not remove ads shown inside a page.
 - On iPhone the VPN switch is turned off for now. To enable it, open the project in Xcode, add a *Network Extension* target with the bundle ID `com.vidgrab.app.WGExtension` (follow the `wireguard_flutter` README), and enable the Network Extensions capability. This needs a paid Apple developer account.
 - The release APK is signed with the debug key. Add your own signing key before you publish it.
+
+## Screenshots
+![Onboarding and home](docs/screens_1.png)
+![Browsing and downloads](docs/screens_2.png)
+![Settings and VPN](docs/screens_3.png)
