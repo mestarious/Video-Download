@@ -33,3 +33,5 @@ flutter build ipa                    # iOS (needs a Mac with Xcode + Apple devel
 ![Onboarding and home](docs/screens_1.png)
 ![Paste a link, downloads and library](docs/screens_2.png)
 ![Settings and help](docs/screens_3.png)
+![Quality choice](docs/quality_1.png)
+![Quality list, downloads, library](docs/quality_2.png)

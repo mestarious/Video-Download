@@ -35,8 +35,7 @@ const sites = [
   ('Likee', 'https://likee.video', Color(0xFFFF3D71)),
 ];
 
-const _desktopUA =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const _desktopUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Reports <video> sources and video-looking network resources every 2 s.
 const _scanJs = r'''
@@ -83,59 +82,64 @@ class BrowserScreenState extends State<BrowserScreen> {
     super.initState();
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel('VidGrab', onMessageReceived: (m) {
-        final urls = (jsonDecode(m.message) as List).cast<String>().where(isVideoUrl).map(cleanVideoUrl);
-        final fresh = urls.where((u) => !_found.contains(u)).toList();
-        if (fresh.isEmpty || !mounted) return;
-        setState(() => _found.addAll(fresh));
-        if (_grab?.isActive ?? false) {
-          _grab!.cancel();
-          _startDownload(fresh.first, title: _title, referer: _url);
-        }
-      })
-      ..setNavigationDelegate(NavigationDelegate(
-        onNavigationRequest: (r) {
-          if (app.blockAds && isAdUrl(r.url)) return NavigationDecision.prevent;
-          if (isVideoUrl(r.url)) {
-            setState(() => _found.add(cleanVideoUrl(r.url)));
-            _showFound();
-            return NavigationDecision.prevent;
+      ..addJavaScriptChannel(
+        'VidGrab',
+        onMessageReceived: (m) {
+          final urls = (jsonDecode(m.message) as List).cast<String>().where(isVideoUrl).map(cleanVideoUrl);
+          final fresh = urls.where((u) => !_found.contains(u)).toList();
+          if (fresh.isEmpty || !mounted) return;
+          setState(() => _found.addAll(fresh));
+          if (_grab?.isActive ?? false) {
+            _grab!.cancel();
+            _startDownload(fresh.first, title: _title, referer: _url);
           }
-          final scheme = Uri.tryParse(r.url)?.scheme ?? '';
-          if (scheme != 'http' && scheme != 'https' && scheme != 'about' && scheme != 'data') {
-            launchUrl(Uri.parse(r.url), mode: LaunchMode.externalApplication).catchError((_) => false);
-            return NavigationDecision.prevent;
-          }
-          return NavigationDecision.navigate;
         },
-        onPageStarted: (url) => setState(() {
-          _url = url;
-          _input.text = url;
-          _found.clear();
-          if (_grabNext) {
-            _grabNext = false;
-            _grab = Timer(const Duration(seconds: 25), () {
-              if (mounted) _toast('Couldn\'t find the video automatically. Press play on it, then tap Download.');
-            });
-          }
-        }),
-        onUrlChange: (c) {
-          // Single-page sites (Instagram, TikTok) change URL without reloading.
-          if (c.url == null || c.url == _url) return;
-          setState(() {
-            _url = _input.text = c.url!;
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (r) {
+            if (app.blockAds && isAdUrl(r.url)) return NavigationDecision.prevent;
+            if (isVideoUrl(r.url)) {
+              setState(() => _found.add(cleanVideoUrl(r.url)));
+              _showFound();
+              return NavigationDecision.prevent;
+            }
+            final scheme = Uri.tryParse(r.url)?.scheme ?? '';
+            if (scheme != 'http' && scheme != 'https' && scheme != 'about' && scheme != 'data') {
+              launchUrl(Uri.parse(r.url), mode: LaunchMode.externalApplication).catchError((_) => false);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
+          onPageStarted: (url) => setState(() {
+            _url = url;
+            _input.text = url;
             _found.clear();
-          });
-          _web.runJavaScript('performance.clearResourceTimings && performance.clearResourceTimings()');
-        },
-        onProgress: (p) => setState(() => _progress = p),
-        onPageFinished: (url) async {
-          await _web.runJavaScript(_scanJs).catchError((_) {});
-          _title = await _web.getTitle() ?? '';
-          app.addHistory(_title, url);
-          if (mounted) setState(() {});
-        },
-      ));
+            if (_grabNext) {
+              _grabNext = false;
+              _grab = Timer(const Duration(seconds: 25), () {
+                if (mounted) _toast('Couldn\'t find the video automatically. Press play on it, then tap Download.');
+              });
+            }
+          }),
+          onUrlChange: (c) {
+            // Single-page sites (Instagram, TikTok) change URL without reloading.
+            if (c.url == null || c.url == _url) return;
+            setState(() {
+              _url = _input.text = c.url!;
+              _found.clear();
+            });
+            _web.runJavaScript('performance.clearResourceTimings && performance.clearResourceTimings()');
+          },
+          onProgress: (p) => setState(() => _progress = p),
+          onPageFinished: (url) async {
+            await _web.runJavaScript(_scanJs).catchError((_) {});
+            _title = await _web.getTitle() ?? '';
+            app.addHistory(_title, url);
+            if (mounted) setState(() {});
+          },
+        ),
+      );
     _web.getUserAgent().then((ua) {
       _mobileUA = ua;
       if (app.desktopSite) _web.setUserAgent(_desktopUA);
@@ -178,13 +182,13 @@ class BrowserScreenState extends State<BrowserScreen> {
   }
 
   void _goHome() => setState(() {
-        _grab?.cancel();
-        _grabNext = false;
-        _browsing = false;
-        _found.clear();
-        _input.clear();
-        _web.loadRequest(Uri.parse('about:blank'));
-      });
+    _grab?.cancel();
+    _grabNext = false;
+    _browsing = false;
+    _found.clear();
+    _input.clear();
+    _web.loadRequest(Uri.parse('about:blank'));
+  });
 
   Future<void> _startDownload(String url, {required String title, required String referer, String? yt, String? ext}) async {
     final ua = app.desktopSite ? _desktopUA : _mobileUA;
@@ -194,64 +198,17 @@ class BrowserScreenState extends State<BrowserScreen> {
 
   /// Quality choices for a pasted YouTube link.
   void _showYouTube(String url) {
-    final info = app.youTubeInfo(url)..ignore(); // errors are shown by the FutureBuilder
+    final info = app.youTubeInfo(url)..ignore(); // errors are shown by the sheet
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-          child: FutureBuilder(
-            future: info,
-            builder: (c, snap) {
-              if (snap.hasError) {
-                return const ListTile(
-                  leading: Icon(Icons.error_outline_rounded),
-                  title: Text('Couldn\'t get this video'),
-                  subtitle: Text('The video may be private or age-restricted, or the site is busy. Try again in a minute.'),
-                );
-              }
-              final i = snap.data;
-              if (i == null) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3)),
-                    SizedBox(width: 16),
-                    Text('Getting video info…'),
-                  ]),
-                );
-              }
-              return ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .7),
-                child: ListView(shrinkWrap: true, children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text('Choose a quality', style: Theme.of(context).textTheme.bodySmall),
-                  ),
-                  if (i.options.isEmpty)
-                    const ListTile(leading: Icon(Icons.block_rounded), title: Text('No downloadable quality for this video')),
-                  for (final o in i.options)
-                    ListTile(
-                      leading: CircleAvatar(child: Icon(o.yt == 'audio' ? Icons.music_note_rounded : Icons.movie_rounded)),
-                      title: Text(o.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${o.ext.toUpperCase()} · ${fmtBytes(o.bytes)}'),
-                      trailing: const Icon(Icons.download_rounded),
-                      onTap: () {
-                        Navigator.pop(c);
-                        _startDownload(url, title: i.title, referer: '', yt: o.yt, ext: o.ext);
-                      },
-                    ),
-                ]),
-              );
-            },
-          ),
-        ),
+      isScrollControlled: true,
+      builder: (c) => QualitySheet(
+        info: info,
+        onPick: (title, o) {
+          Navigator.pop(c);
+          _startDownload(url, title: title, referer: '', yt: o.yt, ext: o.ext);
+        },
       ),
     );
   }
@@ -265,38 +222,47 @@ class BrowserScreenState extends State<BrowserScreen> {
         if (list.isEmpty) {
           return const Padding(
             padding: EdgeInsets.fromLTRB(24, 0, 24, 40),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.search_off_rounded, size: 48),
-              SizedBox(height: 12),
-              Text('No video found yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              SizedBox(height: 8),
-              Text('Open a post and press play. When VidGrab spots the video, this button turns red.', textAlign: TextAlign.center),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.search_off_rounded, size: 48),
+                SizedBox(height: 12),
+                Text('No video found yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                SizedBox(height: 8),
+                Text('Open a post and press play. When VidGrab spots the video, this button turns red.', textAlign: TextAlign.center),
+              ],
+            ),
           );
         }
         return SafeArea(
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 16), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('${list.length} video${list.length == 1 ? '' : 's'} found',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            ),
-            for (final (i, u) in list.indexed)
-              ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.movie_rounded)),
-                title: Text(_title.isEmpty ? 'Video ${i + 1}' : '$_title (${i + 1})', maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text([?guessQuality(u), Uri.parse(u).host].join(' · '), maxLines: 1),
-                trailing: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                  onPressed: () {
-                    Navigator.pop(c);
-                    _startDownload(u, title: _title, referer: _url);
-                  },
-                  icon: const Icon(Icons.download_rounded),
-                  label: const Text('Get'),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  '${list.length} video${list.length == 1 ? '' : 's'} found',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-          ]),
+              for (final (i, u) in list.indexed)
+                ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.movie_rounded)),
+                  title: Text(_title.isEmpty ? 'Video ${i + 1}' : '$_title (${i + 1})', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([?guessQuality(u), Uri.parse(u).host].join(' · '), maxLines: 1),
+                  trailing: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                    onPressed: () {
+                      Navigator.pop(c);
+                      _startDownload(u, title: _title, referer: _url);
+                    },
+                    icon: const Icon(Icons.download_rounded),
+                    label: const Text('Get'),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -304,17 +270,24 @@ class BrowserScreenState extends State<BrowserScreen> {
 
   void _menu(String v) async {
     switch (v) {
-      case 'home': _goHome();
-      case 'bookmark': app.toggleBookmark(_title, _url);
-      case 'history': _openList(history: true);
-      case 'bookmarks': _openList(history: false);
+      case 'home':
+        _goHome();
+      case 'bookmark':
+        app.toggleBookmark(_title, _url);
+      case 'history':
+        _openList(history: true);
+      case 'bookmarks':
+        _openList(history: false);
       case 'desktop':
         app.set('desktopSite', !app.desktopSite);
         await _web.setUserAgent(app.desktopSite ? _desktopUA : _mobileUA);
         if (_browsing) _web.reload();
-      case 'sharePage': SharePlus.instance.share(ShareParams(uri: Uri.parse(_url)));
-      case 'shareApp': shareApp();
-      case 'settings': _openSettings();
+      case 'sharePage':
+        SharePlus.instance.share(ShareParams(uri: Uri.parse(_url)));
+      case 'shareApp':
+        shareApp();
+      case 'settings':
+        _openSettings();
     }
   }
 
@@ -343,42 +316,70 @@ class BrowserScreenState extends State<BrowserScreen> {
             PopupMenuButton<String>(
               onSelected: _menu,
               itemBuilder: (_) => [
-                if (_browsing) const PopupMenuItem(value: 'home', child: ListTile(leading: Icon(Icons.home_outlined), title: Text('Home'))),
+                if (_browsing)
+                  const PopupMenuItem(
+                    value: 'home',
+                    child: ListTile(leading: Icon(Icons.home_outlined), title: Text('Home')),
+                  ),
                 if (_browsing)
                   PopupMenuItem(
-                      value: 'bookmark',
-                      child: ListTile(
-                          leading: Icon(app.isBookmarked(_url) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
-                          title: Text(app.isBookmarked(_url) ? 'Remove bookmark' : 'Bookmark page'))),
-                const PopupMenuItem(value: 'history', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('History'))),
-                const PopupMenuItem(value: 'bookmarks', child: ListTile(leading: Icon(Icons.bookmarks_outlined), title: Text('Bookmarks'))),
+                    value: 'bookmark',
+                    child: ListTile(
+                      leading: Icon(app.isBookmarked(_url) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+                      title: Text(app.isBookmarked(_url) ? 'Remove bookmark' : 'Bookmark page'),
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'history',
+                  child: ListTile(leading: Icon(Icons.history_rounded), title: Text('History')),
+                ),
+                const PopupMenuItem(
+                  value: 'bookmarks',
+                  child: ListTile(leading: Icon(Icons.bookmarks_outlined), title: Text('Bookmarks')),
+                ),
                 CheckedPopupMenuItem(value: 'desktop', checked: app.desktopSite, child: const Text('Desktop site')),
                 if (_browsing)
-                  const PopupMenuItem(value: 'sharePage', child: ListTile(leading: Icon(Icons.link_rounded), title: Text('Share page link'))),
-                const PopupMenuItem(value: 'shareApp', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share VidGrab'))),
-                const PopupMenuItem(value: 'settings', child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings'))),
+                  const PopupMenuItem(
+                    value: 'sharePage',
+                    child: ListTile(leading: Icon(Icons.link_rounded), title: Text('Share page link')),
+                  ),
+                const PopupMenuItem(
+                  value: 'shareApp',
+                  child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share VidGrab')),
+                ),
+                const PopupMenuItem(
+                  value: 'settings',
+                  child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('Settings')),
+                ),
               ],
             ),
           ],
           bottom: _browsing && _progress < 100
-              ? PreferredSize(preferredSize: const Size.fromHeight(3), child: LinearProgressIndicator(value: _progress / 100, minHeight: 3))
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(3),
+                  child: LinearProgressIndicator(value: _progress / 100, minHeight: 3),
+                )
               : null,
         ),
-        body: IndexedStack(index: _browsing ? 1 : 0, children: [
-          _StartPage(input: _input, onOpen: load, onPaste: (v) => load(v, grab: true)),
-          WebViewWidget(controller: _web),
-        ]),
+        body: IndexedStack(
+          index: _browsing ? 1 : 0,
+          children: [
+            _StartPage(input: _input, onOpen: load, onPaste: (v) => load(v, grab: true)),
+            WebViewWidget(controller: _web),
+          ],
+        ),
         floatingActionButton: _browsing
             ? FloatingActionButton.extended(
                 onPressed: _showFound,
                 backgroundColor: _found.isEmpty ? cs.surfaceContainerHighest : accent,
                 foregroundColor: _found.isEmpty ? cs.onSurfaceVariant : Colors.white,
                 icon: Badge(
-                    isLabelVisible: _found.isNotEmpty,
-                    backgroundColor: Colors.white,
-                    textColor: accent,
-                    label: Text('${_found.length}'),
-                    child: const Icon(Icons.download_rounded)),
+                  isLabelVisible: _found.isNotEmpty,
+                  backgroundColor: Colors.white,
+                  textColor: accent,
+                  label: Text('${_found.length}'),
+                  child: const Icon(Icons.download_rounded),
+                ),
                 label: Text(_found.isEmpty ? 'Looking…' : 'Download'),
               )
             : null,
@@ -425,8 +426,8 @@ class _UrlFieldState extends State<_UrlField> {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
     if (!mounted) return;
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Copy a video link first, then tap Paste.'), behavior: SnackBarBehavior.floating));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Copy a video link first, then tap Paste.'), behavior: SnackBarBehavior.floating));
       return;
     }
     widget.controller.text = text;
@@ -458,11 +459,7 @@ class _UrlFieldState extends State<_UrlField> {
             ? null
             : Padding(
                 padding: const EdgeInsets.all(6),
-                child: IconButton.filled(
-                  tooltip: 'Download',
-                  icon: const Icon(Icons.download_rounded),
-                  onPressed: () => _submit(c.text),
-                ),
+                child: IconButton.filled(tooltip: 'Download', icon: const Icon(Icons.download_rounded), onPressed: () => _submit(c.text)),
               ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
         contentPadding: EdgeInsets.symmetric(vertical: widget.compact ? 10 : 18),
@@ -479,68 +476,179 @@ class _StartPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(colors: [brand, Color(0xFF8E5BFF), accent], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Save videos\nin 3 taps', style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, height: 1.1)),
-          const SizedBox(height: 14),
-          for (final (i, s) in ['Copy a video link', 'Tap Paste below', 'Pick a quality, done!'].indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: brand, fontWeight: FontWeight.w800))),
-                const SizedBox(width: 10),
-                Text(s, style: const TextStyle(color: Colors.white, fontSize: 15)),
-              ]),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: const LinearGradient(
+              colors: [brand, Color(0xFF8E5BFF), accent],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      _UrlField(controller: input, onSubmit: onPaste),
-      const SizedBox(height: 20),
-      Text('Popular sites', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-      const SizedBox(height: 12),
-      Card(
-        child: GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(8),
-          childAspectRatio: .85,
-          children: [
-            for (final (name, url, color) in sites)
-              InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => onOpen(url),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
-                    child: Text(name.length <= 3 ? name : name[0],
-                        style: TextStyle(color: color.computeLuminance() > .5 ? Colors.black : Colors.white, fontSize: name.length <= 3 ? 17 : 24, fontWeight: FontWeight.w900)),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
-                ]),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Save videos\nin 3 taps',
+                style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, height: 1.1),
               ),
+              const SizedBox(height: 14),
+              for (final (i, s) in ['Copy a video link', 'Tap Paste below', 'Pick a quality, done!'].indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 11,
+                        backgroundColor: Colors.white,
+                        child: Text(
+                          '${i + 1}',
+                          style: const TextStyle(fontSize: 12, color: brand, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(s, style: const TextStyle(color: Colors.white, fontSize: 15)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _UrlField(controller: input, onSubmit: onPaste),
+        const SizedBox(height: 20),
+        Text('Popular sites', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        Card(
+          child: GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(8),
+            childAspectRatio: .85,
+            children: [
+              for (final (name, url, color) in sites)
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => onOpen(url),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+                        child: Text(
+                          name.length <= 3 ? name : name[0],
+                          style: TextStyle(
+                            color: color.computeLuminance() > .5 ? Colors.black : Colors.white,
+                            fontSize: name.length <= 3 ? 17 : 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HowToScreen())),
+              icon: const Icon(Icons.lightbulb_outline_rounded),
+              label: const Text('How to download'),
+            ),
+            TextButton.icon(onPressed: sendFeedback, icon: const Icon(Icons.feedback_outlined), label: const Text('Feedback')),
           ],
         ),
-      ),
-      const SizedBox(height: 16),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        TextButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HowToScreen())),
-            icon: const Icon(Icons.lightbulb_outline_rounded),
-            label: const Text('How to download')),
-        TextButton.icon(onPressed: sendFeedback, icon: const Icon(Icons.feedback_outlined), label: const Text('Feedback')),
-      ]),
-    ]);
+      ],
+    );
   }
+}
+
+/// The quality list shown for a pasted link that offers several qualities.
+class QualitySheet extends StatelessWidget {
+  const QualitySheet({super.key, required this.info, required this.onPick});
+  final Future<({String title, List<YtOption> options})> info;
+  final void Function(String title, YtOption option) onPick;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      child: FutureBuilder(
+        future: info,
+        builder: (c, snap) {
+          if (snap.hasError) {
+            return const ListTile(
+              leading: Icon(Icons.error_outline_rounded),
+              title: Text('Couldn\'t get this video'),
+              subtitle: Text('The video may be private or age-restricted, or the site is busy. Try again in a minute.'),
+            );
+          }
+          final i = snap.data;
+          if (i == null) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3)),
+                  SizedBox(width: 16),
+                  Text('Getting video info…'),
+                ],
+              ),
+            );
+          }
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .7),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: Text(
+                    i.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text('Choose a quality', style: Theme.of(context).textTheme.bodySmall),
+                ),
+                if (i.options.isEmpty)
+                  const ListTile(leading: Icon(Icons.block_rounded), title: Text('No downloadable quality for this video')),
+                for (final o in i.options)
+                  ListTile(
+                    leading: CircleAvatar(child: Icon(o.yt == 'audio' ? Icons.music_note_rounded : Icons.movie_rounded)),
+                    title: Text(o.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text('${o.ext.toUpperCase()} · ${fmtBytes(o.bytes)}'),
+                    trailing: const Icon(Icons.download_rounded),
+                    onTap: () => onPick(i.title, o),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }
