@@ -16,35 +16,40 @@ String? wgEndpointHost(String conf) {
   if (m == null) return null;
   final ep = m.group(1)!;
   // "[2001:db8::1]:51820" or "host:51820"
-  final host = ep.startsWith('[') ? ep.substring(1, ep.indexOf(']')) : ep.substring(0, ep.lastIndexOf(':').clamp(0, ep.length));
-  return host.isEmpty ? null : host;
+  final m6 = RegExp(r'^\[([0-9a-fA-F:.]+)\]:\d+$').firstMatch(ep);
+  if (m6 != null) return m6.group(1);
+  final m4 = RegExp(r'^([^\[\]:]+):\d+$').firstMatch(ep);
+  return m4?.group(1);
 }
 
 class Vpn extends ChangeNotifier {
   final _wg = WireGuardFlutter.instance;
   VpnStage stage = VpnStage.disconnected;
-  bool _ready = false;
+  Future<void>? _ready;
   String? error;
 
   bool get supported => defaultTargetPlatform == TargetPlatform.android;
   bool get on => stage == VpnStage.connected;
   bool get busy => stage == VpnStage.connecting || stage == VpnStage.preparing || stage == VpnStage.disconnecting;
 
-  // Initialized on first use: initialize() shows Android's VPN consent dialog.
-  Future<void> _init() async {
-    if (_ready) return;
-    _wg.vpnStageSnapshot.listen((s) {
-      stage = s;
-      notifyListeners();
-    });
-    await _wg.initialize(interfaceName: 'vidgrab');
-    _ready = true;
-  }
+  // initialize() shows Android's VPN consent dialog, so it runs once a config exists,
+  // before the first tap: otherwise connecting asks for consent a second time.
+  Future<void> prepare() => _ready ??= () async {
+        _wg.vpnStageSnapshot.listen((s) {
+          stage = s;
+          notifyListeners();
+        });
+        await _wg.initialize(interfaceName: 'vidgrab');
+      }()
+          .catchError((Object e) {
+        _ready = null;
+        throw e;
+      });
 
   Future<void> toggle() async {
     error = null;
     try {
-      await _init();
+      await prepare();
       if (on || busy) {
         await _wg.stopVpn();
         return;
@@ -70,6 +75,12 @@ final vpn = Vpn();
 
 class VpnScreen extends StatelessWidget {
   const VpnScreen({super.key});
+
+  /// Opens the VPN screen, asking Android for VPN permission first if a config is saved.
+  static void open(BuildContext context) {
+    if (vpn.supported && app.vpnConfig.isNotEmpty) vpn.prepare().ignore();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen()));
+  }
 
   static const _signupUrl = 'https://account.protonvpn.com/signup';
   static const _configUrl = 'https://account.protonvpn.com/downloads#wireguard-configuration';
@@ -119,6 +130,7 @@ class VpnScreen extends StatelessWidget {
       return;
     }
     app.set('vpnConfig', text.trim());
+    if (vpn.supported) vpn.prepare().ignore();
   }
 
   @override

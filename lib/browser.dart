@@ -62,8 +62,7 @@ const _scanJs = r'''
 ''';
 
 class BrowserScreen extends StatefulWidget {
-  const BrowserScreen({super.key, required this.onOpen});
-  final void Function(String url) onOpen;
+  const BrowserScreen({super.key});
   @override
   State<BrowserScreen> createState() => BrowserScreenState();
 }
@@ -77,6 +76,8 @@ class BrowserScreenState extends State<BrowserScreen> {
   String _url = '', _title = '';
   String? _mobileUA;
   // Set when the user pasted a link: download the first video found without asking.
+  // Armed on the next page start so a video from the previous page is never picked.
+  bool _grabNext = false;
   Timer? _grab;
 
   @override
@@ -113,6 +114,12 @@ class BrowserScreenState extends State<BrowserScreen> {
           _url = url;
           _input.text = url;
           _found.clear();
+          if (_grabNext) {
+            _grabNext = false;
+            _grab = Timer(const Duration(seconds: 25), () {
+              if (mounted) _toast('Couldn\'t find the video automatically. Press play on it, then tap Download.');
+            });
+          }
         }),
         onUrlChange: (c) {
           // Single-page sites (Instagram, TikTok) change URL without reloading.
@@ -151,12 +158,8 @@ class BrowserScreenState extends State<BrowserScreen> {
       return;
     }
     _grab?.cancel();
-    if (grab && !searchEngines.values.any(url.startsWith)) {
-      _toast('Looking for the video…');
-      _grab = Timer(const Duration(seconds: 25), () {
-        if (mounted) _toast('Couldn\'t find the video automatically. Press play on it, then tap Download.');
-      });
-    }
+    _grabNext = grab && !searchEngines.values.any(url.startsWith);
+    if (_grabNext) _toast('Looking for the video…');
     setState(() => _browsing = true);
     _web.loadRequest(Uri.parse(url));
   }
@@ -178,6 +181,7 @@ class BrowserScreenState extends State<BrowserScreen> {
 
   void _goHome() => setState(() {
         _grab?.cancel();
+        _grabNext = false;
         _browsing = false;
         _found.clear();
         _input.clear();
@@ -191,7 +195,7 @@ class BrowserScreenState extends State<BrowserScreen> {
   }
 
   void _showYouTube(String url) {
-    final info = app.youTubeInfo(url);
+    final info = app.youTubeInfo(url)..ignore(); // errors are shown by the FutureBuilder
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -334,7 +338,7 @@ class BrowserScreenState extends State<BrowserScreen> {
               builder: (context, _) => IconButton(
                 tooltip: vpn.on ? 'VPN on' : 'VPN',
                 icon: Icon(vpn.on ? Icons.shield_rounded : Icons.shield_outlined, color: vpn.on ? Colors.green : null),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen())),
+                onPressed: () => VpnScreen.open(context),
               ),
             ),
             if (!_browsing) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),

@@ -24,6 +24,8 @@ bool isVideoUrl(String url) {
   if (u == null || (u.scheme != 'http' && u.scheme != 'https')) return false;
   final path = u.path.toLowerCase();
   if (path.endsWith('.m3u8') || path.endsWith('.mpd') || path.endsWith('.ts')) return false;
+  // YouTube's player loads picture-only/sound-only chunks; YouTube is handled by youTubeInfo instead.
+  if (u.host.endsWith('googlevideo.com')) return false;
   if (_videoExt.any((e) => path.endsWith('.$e'))) return true;
   return url.toLowerCase().contains('mime=video') || url.toLowerCase().contains('mime_type=video');
 }
@@ -136,8 +138,9 @@ class Download {
         'id': id, 'url': url, 'title': title, 'path': path, 'referer': referer, 'yt': yt,
         'status': status.name, 'received': received, 'total': total, 'created': created.toIso8601String(),
       };
-  factory Download.fromJson(Map<String, dynamic> j) => Download(
-        id: j['id'], url: j['url'], title: j['title'], path: j['path'], referer: j['referer'] ?? '', yt: j['yt'],
+  /// [dir] is the current download folder: iOS moves the app's folder on every update.
+  factory Download.fromJson(Map<String, dynamic> j, Directory dir) => Download(
+        id: j['id'], url: j['url'], title: j['title'], path: '${dir.path}/${(j['path'] as String).split('/').last}', referer: j['referer'] ?? '', yt: j['yt'],
         status: DlStatus.values.byName(j['status']), received: j['received'], total: j['total'],
         created: DateTime.parse(j['created']),
       );
@@ -177,14 +180,14 @@ class AppState extends ChangeNotifier {
     vpnConfig = _p.getString('vpnConfig') ?? '';
     history = _list('history', Visit.fromJson);
     bookmarks = _list('bookmarks', Visit.fromJson);
-    downloads = _list('downloads', Download.fromJson);
+    final base = Platform.isAndroid ? await getExternalStorageDirectory() : null;
+    downloadDir = Directory('${(base ?? await getApplicationDocumentsDirectory()).path}/VidGrab');
+    await downloadDir.create(recursive: true);
+    downloads = _list('downloads', (j) => Download.fromJson(j, downloadDir));
     // Downloads cut off by the app closing cannot resume; let the user retry them.
     for (final d in downloads) {
       if (d.status == DlStatus.running) d.status = DlStatus.failed;
     }
-    final base = Platform.isAndroid ? await getExternalStorageDirectory() : null;
-    downloadDir = Directory('${(base ?? await getApplicationDocumentsDirectory()).path}/VidGrab');
-    await downloadDir.create(recursive: true);
     await _notes.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -260,7 +263,6 @@ class AppState extends ChangeNotifier {
   // ---- downloads
   void _saveDownloads() => _saveList('downloads', downloads);
 
-  /// Starts a download. Returns an error message, or null when it started.
   /// Title and sizes of the two YouTube download choices (null = not offered for this video).
   Future<({String title, int? video, int? audio})> youTubeInfo(String url) async {
     final v = await _yt.videos.get(VideoId(youTubeId(url)!));

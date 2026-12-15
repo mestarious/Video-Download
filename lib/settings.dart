@@ -69,7 +69,7 @@ class SettingsScreen extends StatelessWidget {
                 title: const Text('VPN (WireGuard)'),
                 subtitle: Text(vpn.on ? 'Connected' : app.vpnConfig.isEmpty ? 'Not set up' : 'Off'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VpnScreen())),
+                onTap: () => VpnScreen.open(context),
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.block_rounded),

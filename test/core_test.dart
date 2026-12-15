@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidgrab/core.dart';
 import 'package:vidgrab/vpn.dart';
@@ -11,6 +13,7 @@ void main() {
     expect(isVideoUrl('blob:https://x.com/123'), isFalse);
     expect(isVideoUrl('https://x.com/page.html'), isFalse);
     expect(isVideoUrl('not a url'), isFalse);
+    expect(isVideoUrl('https://rr1.googlevideo.com/videoplayback?mime=video%2Fmp4&range=0-999'), isFalse);
   });
 
   test('cleanVideoUrl drops byte ranges only', () {
@@ -43,6 +46,8 @@ void main() {
     expect(wgEndpointHost(ok.replaceFirst('PrivateKey = abc=', '')), isNull);
     expect(wgEndpointHost(ok.replaceFirst(RegExp(r'Endpoint.*'), '')), isNull);
     expect(wgEndpointHost('hello'), isNull);
+    expect(wgEndpointHost(ok.replaceFirst('1.2.3.4', '[abc')), isNull); // used to throw
+    expect(wgEndpointHost(ok.replaceFirst(':51820', '')), isNull);
   });
 
   test('youTubeId', () {
@@ -62,5 +67,11 @@ void main() {
     expect(insertedLength('https://x.com/a', 'https://x.com/ab'), 1);
     expect(insertedLength('https://x.com/a', 'https://youtu.be/jNQXAC9IVRw'), greaterThan(8));
     expect(insertedLength('abc', 'ab'), 0);
+  });
+
+  test('saved downloads follow the current folder (iOS moves it on updates)', () {
+    final d = Download(id: 1, url: 'u', title: 't', path: '/old/container/VidGrab/clip_1.mp4', referer: '');
+    final back = Download.fromJson(d.toJson(), Directory('/new/container/VidGrab'));
+    expect(back.path, '/new/container/VidGrab/clip_1.mp4');
   });
 }

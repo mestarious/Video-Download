@@ -191,7 +191,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _c.initialize().then((_) {
       _c.play();
       _autoHide();
-    }).catchError((e) => setState(() => _error = 'This video can\'t be played on this device.'));
+    }).catchError((e) {
+      if (mounted) setState(() => _error = 'This video can\'t be played on this device.');
+    });
   }
 
   void _autoHide() {
@@ -248,6 +250,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Stack(alignment: Alignment.center, children: [
           if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.white))
+          else if (v.isInitialized && widget.d.yt == 'audio')
+            const Icon(Icons.music_note_rounded, size: 120, color: Colors.white54)
           else if (v.isInitialized)
             AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(_c))
           else

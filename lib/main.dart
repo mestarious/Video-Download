@@ -167,12 +167,6 @@ class _ShellState extends State<Shell> {
     allow == true ? await app.requestNotifications() : app.set('askedNotif', true);
   }
 
-  /// Opens [url] in the browser tab (used by history, bookmarks and the library).
-  void openUrl(String url) {
-    setState(() => _tab = 0);
-    _browser.currentState?.load(url);
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -185,7 +179,7 @@ class _ShellState extends State<Shell> {
       },
       child: Scaffold(
         body: IndexedStack(index: _tab, children: [
-          BrowserScreen(key: _browser, onOpen: openUrl),
+          BrowserScreen(key: _browser),
           const DownloadsScreen(),
           const LibraryScreen(),
         ]),
