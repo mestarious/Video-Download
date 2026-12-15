@@ -1,0 +1,36 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vidgrab/core.dart';
+
+void main() {
+  test('isVideoUrl', () {
+    expect(isVideoUrl('https://cdn.x.com/a/b.mp4'), isTrue);
+    expect(isVideoUrl('https://cdn.x.com/a/b.MP4?sig=1'), isTrue);
+    expect(isVideoUrl('https://v.tiktok.com/x?mime_type=video_mp4'), isTrue);
+    expect(isVideoUrl('https://x.com/a/playlist.m3u8'), isFalse);
+    expect(isVideoUrl('blob:https://x.com/123'), isFalse);
+    expect(isVideoUrl('https://x.com/page.html'), isFalse);
+    expect(isVideoUrl('not a url'), isFalse);
+  });
+
+  test('cleanVideoUrl drops byte ranges only', () {
+    expect(cleanVideoUrl('https://f.cdn/v.mp4?oh=1&bytestart=0&byteend=999'), 'https://f.cdn/v.mp4?oh=1');
+    expect(cleanVideoUrl('https://f.cdn/v.mp4?bytestart=0'), 'https://f.cdn/v.mp4');
+    expect(cleanVideoUrl('https://f.cdn/v.mp4?a=1'), 'https://f.cdn/v.mp4?a=1');
+    expect(cleanVideoUrl('https://f.cdn/v.mp4?bytestart=0&a=%2F'), 'https://f.cdn/v.mp4?a=%2F');
+  });
+
+  test('toUrl', () {
+    expect(toUrl('instagram.com', 'Google'), 'https://instagram.com');
+    expect(toUrl(' https://x.com/a ', 'Google'), 'https://x.com/a');
+    expect(toUrl('funny cats', 'Bing'), 'https://www.bing.com/search?q=funny+cats');
+    expect(toUrl('cats', 'Nope'), 'https://www.google.com/search?q=cats');
+  });
+
+  test('fileNameFor and isAdUrl', () {
+    expect(fileNameFor('https://a.com/v.webm', 'My: video!'), matches(RegExp(r'^My video_\d+\.webm$')));
+    expect(fileNameFor('https://a.com/v?x', ''), matches(RegExp(r'^video_\d+\.mp4$')));
+    expect(isAdUrl('https://ads.doubleclick.net/x'), isTrue);
+    expect(isAdUrl('https://www.instagram.com'), isFalse);
+    expect(fmtBytes(1536), '1.5 KB');
+  });
+}
