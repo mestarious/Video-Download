@@ -57,7 +57,7 @@ class _OnboardingState extends State<Onboarding> {
   int _page = 0;
 
   static const _pages = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy a video link from Instagram, TikTok, Facebook, X and more, then tap Paste. Pick a quality, or let Video Downloader 360 download it for you.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy a video link from Instagram, TikTok, Facebook, X and more, then tap Paste. Video Downloader 360 finds the video and downloads it for you. YouTube links aren\'t supported.'),
     (Icons.travel_explore_rounded, 'Or browse', 'Open a site inside Video Downloader 360 and play a video. The download button lights up when a video is found.'),
     (Icons.download_for_offline_rounded, 'Tap to download', 'Pick the video, tap Download, and watch it offline in your Library.'),
     (Icons.gavel_rounded, 'Disclaimer',

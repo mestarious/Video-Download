@@ -187,12 +187,12 @@ class HowToScreen extends StatelessWidget {
   const HowToScreen({super.key});
 
   static const _steps = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in any app (Share, then Copy link). In Video Downloader 360 tap the Paste button. Some links let you pick a quality (4K, 1080p, 720p… or audio only); others start downloading by themselves.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in any app (Share, then Copy link). In Video Downloader 360 tap the Paste button and the download starts by itself.'),
     (Icons.play_circle_outline_rounded, 'Or browse and play', 'Tap a site on the Browse tab, sign in if needed, open the post and start the video.'),
     (Icons.download_rounded, 'Tap Download', 'The button at the bottom turns red and shows how many videos were found. Tap it, then tap Get.'),
     (Icons.video_library_rounded, 'Watch offline', 'Follow progress in Downloads. Finished videos are in your Library and, if turned on, your gallery.'),
     (Icons.tips_and_updates_outlined, 'Tips', 'Nothing found? Try "Desktop site" in the ⋮ menu, or reload the page and play the video again. '
-        'Some sites stream videos in pieces or protect them; those can\'t be saved.'),
+        'Some sites stream videos in pieces or protect them; those can\'t be saved. YouTube links aren\'t supported.'),
   ];
 
   @override

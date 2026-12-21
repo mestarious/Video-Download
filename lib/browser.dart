@@ -99,6 +99,10 @@ class BrowserScreenState extends State<BrowserScreen> {
         NavigationDelegate(
           onNavigationRequest: (r) {
             if (app.blockAds && isAdUrl(r.url)) return NavigationDecision.prevent;
+            if (isYouTubeUrl(r.url)) {
+              if (r.isMainFrame) _toast(youTubeNotSupported);
+              return NavigationDecision.prevent;
+            }
             if (isVideoUrl(r.url)) {
               setState(() => _found.add(cleanVideoUrl(r.url)));
               _showFound();
@@ -150,13 +154,13 @@ class BrowserScreenState extends State<BrowserScreen> {
   void load(String input, {bool grab = false}) {
     final url = toUrl(input, app.engine);
     FocusManager.instance.primaryFocus?.unfocus();
+    if (isYouTubeUrl(url)) {
+      _toast(youTubeNotSupported);
+      return;
+    }
     if (isVideoUrl(url)) {
       // A direct video link: download it straight away.
       _startDownload(url, title: Uri.parse(url).pathSegments.lastOrNull ?? 'Video', referer: '');
-      return;
-    }
-    if (grab && youTubeId(url) != null) {
-      _showYouTube(url);
       return;
     }
     _grab?.cancel();
@@ -190,27 +194,10 @@ class BrowserScreenState extends State<BrowserScreen> {
     _web.loadRequest(Uri.parse('about:blank'));
   });
 
-  Future<void> _startDownload(String url, {required String title, required String referer, String? yt, String? ext}) async {
+  Future<void> _startDownload(String url, {required String title, required String referer}) async {
     final ua = app.desktopSite ? _desktopUA : _mobileUA;
-    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua, yt: yt, ext: ext);
+    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua);
     if (mounted) _toast(err ?? 'Download started. Check the Downloads tab.');
-  }
-
-  /// Quality choices for a pasted YouTube link.
-  void _showYouTube(String url) {
-    final info = app.youTubeInfo(url)..ignore(); // errors are shown by the sheet
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (c) => QualitySheet(
-        info: info,
-        onPick: (title, o) {
-          Navigator.pop(c);
-          _startDownload(url, title: title, referer: '', yt: o.yt, ext: o.ext);
-        },
-      ),
-    );
   }
 
   void _showFound() {
@@ -497,7 +484,7 @@ class _StartPage extends StatelessWidget {
                 style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900, height: 1.1),
               ),
               const SizedBox(height: 14),
-              for (final (i, s) in ['Copy a video link', 'Tap Paste below', 'Pick a quality, done!'].indexed)
+              for (final (i, s) in ['Copy a video link', 'Tap Paste below', 'Done!'].indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
@@ -580,75 +567,4 @@ class _StartPage extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The quality list shown for a pasted link that offers several qualities.
-class QualitySheet extends StatelessWidget {
-  const QualitySheet({super.key, required this.info, required this.onPick});
-  final Future<({String title, List<YtOption> options})> info;
-  final void Function(String title, YtOption option) onPick;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-      child: FutureBuilder(
-        future: info,
-        builder: (c, snap) {
-          if (snap.hasError) {
-            return const ListTile(
-              leading: Icon(Icons.error_outline_rounded),
-              title: Text('Couldn\'t get this video'),
-              subtitle: Text('The video may be private or age-restricted, or the site is busy. Try again in a minute.'),
-            );
-          }
-          final i = snap.data;
-          if (i == null) {
-            return const Padding(
-              padding: EdgeInsets.all(24),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3)),
-                  SizedBox(width: 16),
-                  Text('Getting video info…'),
-                ],
-              ),
-            );
-          }
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .7),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                  child: Text(
-                    i.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text('Choose a quality', style: Theme.of(context).textTheme.bodySmall),
-                ),
-                if (i.options.isEmpty)
-                  const ListTile(leading: Icon(Icons.block_rounded), title: Text('No downloadable quality for this video')),
-                for (final o in i.options)
-                  ListTile(
-                    leading: CircleAvatar(child: Icon(o.yt == 'audio' ? Icons.music_note_rounded : Icons.movie_rounded)),
-                    title: Text(o.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text('${o.ext.toUpperCase()} · ${fmtBytes(o.bytes)}'),
-                    trailing: const Icon(Icons.download_rounded),
-                    onTap: () => onPick(i.title, o),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    ),
-  );
 }

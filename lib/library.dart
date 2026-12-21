@@ -139,7 +139,7 @@ class LibraryScreen extends StatelessWidget {
                       width: 56,
                       height: 56,
                       decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(14)),
-                      child: Icon(missing ? Icons.broken_image_outlined : d.yt == 'audio' ? Icons.music_note_rounded : Icons.play_arrow_rounded, size: 32),
+                      child: Icon(missing ? Icons.broken_image_outlined : d.isAudio ? Icons.music_note_rounded : Icons.play_arrow_rounded, size: 32),
                     ),
                     title: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(missing ? 'File was deleted' : '${fmtBytes(d.received)} · ${MaterialLocalizations.of(context).formatShortDate(d.created)}'),
@@ -250,7 +250,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Stack(alignment: Alignment.center, children: [
           if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.white))
-          else if (v.isInitialized && widget.d.yt == 'audio')
+          else if (v.isInitialized && widget.d.isAudio)
             const Icon(Icons.music_note_rounded, size: 120, color: Colors.white54)
           else if (v.isInitialized)
             AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(_c))
