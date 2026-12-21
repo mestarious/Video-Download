@@ -6,9 +6,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'core.dart';
 
 void shareApp() => SharePlus.instance.share(ShareParams(
-    text: 'I save videos from Instagram, TikTok, Facebook, X and more with VidGrab. Give it a try!', subject: 'VidGrab'));
+    text: 'I save videos from Instagram, TikTok, Facebook, X and more with Video Downloader 360. Give it a try!', subject: 'Video Downloader 360'));
 
-void sendFeedback() => launchUrl(Uri(scheme: 'mailto', queryParameters: {'subject': 'VidGrab $appVersion feedback'}));
+void sendFeedback() => launchUrl(Uri(scheme: 'mailto', queryParameters: {'subject': 'Video Downloader 360 $appVersion feedback'}));
 
 void _snack(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
@@ -140,7 +140,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share with friends'), onTap: shareApp),
             ]),
-            Center(child: Text('VidGrab $appVersion', style: Theme.of(context).textTheme.bodySmall)),
+            Center(child: Text('Video Downloader 360 $appVersion', style: Theme.of(context).textTheme.bodySmall)),
           ]),
         ),
       );
@@ -187,7 +187,7 @@ class HowToScreen extends StatelessWidget {
   const HowToScreen({super.key});
 
   static const _steps = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in any app (Share, then Copy link). In VidGrab tap the Paste button. Some links let you pick a quality (4K, 1080p, 720p… or audio only); others start downloading by themselves.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy the video link in any app (Share, then Copy link). In Video Downloader 360 tap the Paste button. Some links let you pick a quality (4K, 1080p, 720p… or audio only); others start downloading by themselves.'),
     (Icons.play_circle_outline_rounded, 'Or browse and play', 'Tap a site on the Browse tab, sign in if needed, open the post and start the video.'),
     (Icons.download_rounded, 'Tap Download', 'The button at the bottom turns red and shows how many videos were found. Tap it, then tap Get.'),
     (Icons.video_library_rounded, 'Watch offline', 'Follow progress in Downloads. Finished videos are in your Library and, if turned on, your gallery.'),
@@ -230,19 +230,19 @@ const disclaimerText = '''Only download videos you own or have permission to sav
 
 Get permission from the owner before you repost videos or photos. Downloading or re-uploading content without permission, and any violation of intellectual property rights, is the sole responsibility of the user.
 
-VidGrab is not affiliated with, endorsed by, or connected to Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
+Video Downloader 360 is not affiliated with, endorsed by, or connected to Instagram, Facebook, TikTok, X, or any other site listed in the app. All trademarks belong to their owners.''';
 
-const privacyText = '''VidGrab works entirely on your device.
+const privacyText = '''Video Downloader 360 works entirely on your device.
 
 • We do not run servers and do not collect, store or sell any personal data.
 • Your browsing history, bookmarks and settings are stored only on your device. You can clear them in Settings.
-• Sites you visit inside VidGrab may set their own cookies, under their own privacy policies. You can clear cookies in Settings.
+• Sites you visit inside Video Downloader 360 may set their own cookies, under their own privacy policies. You can clear cookies in Settings.
 • Downloaded videos are saved on your device and, if you allow it, in your gallery.
 • Notification permission is used only to show download progress.''';
 
-const termsText = '''By using VidGrab you agree that:
+const termsText = '''By using Video Downloader 360 you agree that:
 
 1. You will only download content that you own, that is licensed for download, or that you have the owner's permission to save.
-2. You will follow the terms of service of every site you visit through VidGrab.
+2. You will follow the terms of service of every site you visit through Video Downloader 360.
 3. You are solely responsible for how you use downloaded content.
-4. VidGrab is provided "as is", without warranty of any kind. Some videos cannot be downloaded because of how a site delivers or protects them.''';
+4. Video Downloader 360 is provided "as is", without warranty of any kind. Some videos cannot be downloaded because of how a site delivers or protects them.''';

@@ -229,7 +229,7 @@ class BrowserScreenState extends State<BrowserScreen> {
                 SizedBox(height: 12),
                 Text('No video found yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 SizedBox(height: 8),
-                Text('Open a post and press play. When VidGrab spots the video, this button turns red.', textAlign: TextAlign.center),
+                Text('Open a post and press play. When Video Downloader 360 spots the video, this button turns red.', textAlign: TextAlign.center),
               ],
             ),
           );
@@ -309,7 +309,7 @@ class BrowserScreenState extends State<BrowserScreen> {
           leading: _browsing ? IconButton(tooltip: 'Home', icon: const Icon(Icons.home_rounded), onPressed: _goHome) : null,
           title: _browsing
               ? _UrlField(controller: _input, onSubmit: (v) => load(v, grab: true), compact: true)
-              : const Text('VidGrab', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26)),
+              : const FittedBox(fit: BoxFit.scaleDown, child: Text('Video Downloader 360', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26))),
           actions: [
             if (_browsing) IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh_rounded), onPressed: _web.reload),
             if (!_browsing) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
@@ -345,7 +345,7 @@ class BrowserScreenState extends State<BrowserScreen> {
                   ),
                 const PopupMenuItem(
                   value: 'shareApp',
-                  child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share VidGrab')),
+                  child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Share Video Downloader 360')),
                 ),
                 const PopupMenuItem(
                   value: 'settings',

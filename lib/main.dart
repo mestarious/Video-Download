@@ -33,7 +33,7 @@ class VidGrabApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'VidGrab',
+        title: 'Video Downloader 360',
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
@@ -57,13 +57,13 @@ class _OnboardingState extends State<Onboarding> {
   int _page = 0;
 
   static const _pages = [
-    (Icons.content_paste_rounded, 'Paste a link', 'Copy a video link from Instagram, TikTok, Facebook, X and more, then tap Paste. Pick a quality, or let VidGrab download it for you.'),
-    (Icons.travel_explore_rounded, 'Or browse', 'Open a site inside VidGrab and play a video. The download button lights up when a video is found.'),
+    (Icons.content_paste_rounded, 'Paste a link', 'Copy a video link from Instagram, TikTok, Facebook, X and more, then tap Paste. Pick a quality, or let Video Downloader 360 download it for you.'),
+    (Icons.travel_explore_rounded, 'Or browse', 'Open a site inside Video Downloader 360 and play a video. The download button lights up when a video is found.'),
     (Icons.download_for_offline_rounded, 'Tap to download', 'Pick the video, tap Download, and watch it offline in your Library.'),
     (Icons.gavel_rounded, 'Disclaimer',
         'Only download videos you own or have permission to save.\n\nGet permission from the owner before you repost videos or photos. '
             'Downloading or re-uploading content without permission, or any violation of intellectual property rights, is the sole '
-            'responsibility of the user. VidGrab is not affiliated with any of the listed sites.'),
+            'responsibility of the user. Video Downloader 360 is not affiliated with any of the listed sites.'),
   ];
 
   void _finish() => app.set('onboarded', true);

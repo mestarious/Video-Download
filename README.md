@@ -1,10 +1,10 @@
-# VidGrab
+# Video Downloader 360
 
 A video downloader app built with Flutter. The same code runs on **Android** and **iOS**.
 
 ## Features
 - **Built-in browser** with 20 sites: Instagram, Facebook, TikTok, X, Reddit, Pinterest, Vimeo, Dailymotion, Tumblr, LinkedIn, Twitch, Imgur, Bilibili, Rumble, TED, 9GAG, VK, Streamable, Snapchat and Likee. You can also paste any link or search the web.
-- **Paste to download:** copy a video link, then tap **Paste** (or paste into the box). VidGrab opens it, finds the video and starts the download by itself.
+- **Paste to download:** copy a video link, then tap **Paste** (or paste into the box). Video Downloader 360 opens it, finds the video and starts the download by itself.
 - **Quality choice (paste only):** for YouTube video, Short and youtu.be links, pasting shows every quality available: 4K, 2K, 1080p, 720p, 480p, 360p… plus *Audio only (M4A)*. HD picture and sound are joined on the phone with ffmpeg (no re-encoding, so it's fast and lossless). YouTube is deliberately not shown anywhere in the app (no tile, no browsing download button) to keep clear of store policies.
 - Videos found while browsing show their quality when the link names it (e.g. 720p).
 - **Video detection while browsing:** play a video and the Download button turns red. Tap it, then tap **Get**.

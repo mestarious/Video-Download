@@ -26,7 +26,7 @@ Future<bool> _confirmDelete(BuildContext context, String name) async =>
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Delete video?'),
-        content: Text('"$name" will be removed from VidGrab.'),
+        content: Text('"$name" will be removed from Video Downloader 360.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),

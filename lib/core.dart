@@ -399,7 +399,7 @@ class AppState extends ChangeNotifier {
       if (d.total <= 0) d.total = d.received;
       if (saveToGallery && d.yt != 'audio') {
         try {
-          if (await Gal.requestPermission(toAlbum: true)) await Gal.putVideo(d.path, album: 'VidGrab');
+          if (await Gal.requestPermission(toAlbum: true)) await Gal.putVideo(d.path, album: 'Video Downloader 360');
         } catch (e) {
           debugPrint('gallery save failed: $e');
         }
