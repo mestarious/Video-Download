@@ -220,8 +220,8 @@ class BrowserScreenState extends State<BrowserScreen> {
       builder: (c) {
         final list = _found.toList().reversed.toList();
         if (list.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 40),
+          return const SafeArea(
+            minimum: EdgeInsets.fromLTRB(24, 0, 24, 40),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -364,8 +364,8 @@ class BrowserScreenState extends State<BrowserScreen> {
         body: IndexedStack(
           index: _browsing ? 1 : 0,
           children: [
-            _StartPage(input: _input, onOpen: load, onPaste: (v) => load(v, grab: true)),
-            WebViewWidget(controller: _web),
+            pageBody(_StartPage(input: _input, onOpen: load, onPaste: (v) => load(v, grab: true))),
+            pageBody(WebViewWidget(controller: _web), wide: true),
           ],
         ),
         floatingActionButton: _browsing
