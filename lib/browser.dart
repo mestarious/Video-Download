@@ -84,15 +84,17 @@ class BrowserScreenState extends State<BrowserScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel(
         'VidGrab',
-        onMessageReceived: (m) {
+        onMessageReceived: (m) async {
           final urls = (jsonDecode(m.message) as List).cast<String>().where(isVideoUrl).map(cleanVideoUrl);
           final fresh = urls.where((u) => !_found.contains(u)).toList();
           if (fresh.isEmpty || !mounted) return;
           setState(() => _found.addAll(fresh));
-          if (_grab?.isActive ?? false) {
-            _grab!.cancel();
-            _startDownload(fresh.first, title: _title, referer: _url);
-          }
+          final grab = _grab?.isActive ?? false, page = _url;
+          if (grab) _grab!.cancel();
+          // The page may still be loading, or have changed without reloading: ask for its title now.
+          final title = await _web.getTitle() ?? '';
+          if (_url == page) _title = title;
+          if (grab && mounted) _startDownload(fresh.first, title: title, referer: page);
         },
       )
       ..setNavigationDelegate(
@@ -108,14 +110,24 @@ class BrowserScreenState extends State<BrowserScreen> {
               _showFound();
               return NavigationDecision.prevent;
             }
-            final scheme = Uri.tryParse(r.url)?.scheme ?? '';
+            final uri = Uri.tryParse(r.url);
+            if (uri == null) return NavigationDecision.prevent;
+            final scheme = uri.scheme;
             if (scheme != 'http' && scheme != 'https' && scheme != 'about' && scheme != 'data') {
-              launchUrl(Uri.parse(r.url), mode: LaunchMode.externalApplication).catchError((_) => false);
+              launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
               return NavigationDecision.prevent;
             }
             return NavigationDecision.navigate;
           },
           onPageStarted: (url) => setState(() {
+            _title = '';
+            if (url == 'about:blank') {
+              // Our own blank page, loaded by _goHome or reached again with Back.
+              _url = '';
+              _browsing = false;
+              _input.clear();
+              return;
+            }
             _url = url;
             _input.text = url;
             _found.clear();
@@ -128,7 +140,7 @@ class BrowserScreenState extends State<BrowserScreen> {
           }),
           onUrlChange: (c) {
             // Single-page sites (Instagram, TikTok) change URL without reloading.
-            if (c.url == null || c.url == _url) return;
+            if (c.url == null || c.url == _url || c.url == 'about:blank') return;
             setState(() {
               _url = _input.text = c.url!;
               _found.clear();
@@ -154,20 +166,25 @@ class BrowserScreenState extends State<BrowserScreen> {
   void load(String input, {bool grab = false}) {
     final url = toUrl(input, app.engine);
     FocusManager.instance.primaryFocus?.unfocus();
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) {
+      _toast('That link doesn\'t look right. Copy it again.');
+      return;
+    }
     if (isYouTubeUrl(url)) {
       _toast(youTubeNotSupported);
       return;
     }
     if (isVideoUrl(url)) {
       // A direct video link: download it straight away.
-      _startDownload(url, title: Uri.parse(url).pathSegments.lastOrNull ?? 'Video', referer: '');
+      _startDownload(url, title: uri.pathSegments.lastOrNull ?? 'Video', referer: '');
       return;
     }
     _grab?.cancel();
     _grabNext = grab && !searchEngines.values.any(url.startsWith);
     if (_grabNext) _toast('Looking for the video…');
     setState(() => _browsing = true);
-    _web.loadRequest(Uri.parse(url));
+    _web.loadRequest(uri);
   }
 
   void _toast(String text) => ScaffoldMessenger.of(context)
@@ -196,7 +213,10 @@ class BrowserScreenState extends State<BrowserScreen> {
 
   Future<void> _startDownload(String url, {required String title, required String referer}) async {
     final ua = app.desktopSite ? _desktopUA : _mobileUA;
-    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua);
+    // Some sites (TikTok) refuse the video file without the cookies set by the page.
+    final jar = await WebViewCookieManager().getCookies(domain: Uri.parse(url)).catchError((_) => <WebViewCookie>[]);
+    final cookies = jar.map((c) => '${c.name}=${c.value}').where(RegExp(r'^[\x20-\x7E]+$').hasMatch).join('; ');
+    final err = await app.startDownload(url, title: title, referer: referer, userAgent: ua, cookies: cookies.isEmpty ? null : cookies);
     if (mounted) _toast(err ?? 'Download started. Check the Downloads tab.');
   }
 
@@ -216,7 +236,10 @@ class BrowserScreenState extends State<BrowserScreen> {
                 SizedBox(height: 12),
                 Text('No video found yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 SizedBox(height: 8),
-                Text('Open a post and press play. When Video Downloader 360 spots the video, this button turns red.', textAlign: TextAlign.center),
+                Text(
+                  'Open a post and press play. When Video Downloader 360 spots the video, this button turns red.',
+                  textAlign: TextAlign.center,
+                ),
               ],
             ),
           );
@@ -296,7 +319,10 @@ class BrowserScreenState extends State<BrowserScreen> {
           leading: _browsing ? IconButton(tooltip: 'Home', icon: const Icon(Icons.home_rounded), onPressed: _goHome) : null,
           title: _browsing
               ? _UrlField(controller: _input, onSubmit: (v) => load(v, grab: true), compact: true)
-              : const FittedBox(fit: BoxFit.scaleDown, child: Text('Video Downloader 360', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26))),
+              : const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Video Downloader 360', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 26)),
+                ),
           actions: [
             if (_browsing) IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh_rounded), onPressed: _web.reload),
             if (!_browsing) IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
@@ -446,7 +472,12 @@ class _UrlFieldState extends State<_UrlField> {
             ? null
             : Padding(
                 padding: const EdgeInsets.all(6),
-                child: IconButton.filled(tooltip: 'Download', icon: const Icon(Icons.download_rounded), onPressed: () => _submit(c.text)),
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(foregroundColor: cs.onPrimary),
+                  tooltip: 'Download',
+                  icon: const Icon(Icons.download_rounded),
+                  onPressed: () => _submit(c.text),
+                ),
               ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
         contentPadding: EdgeInsets.symmetric(vertical: widget.compact ? 10 : 18),
@@ -522,31 +553,34 @@ class _StartPage extends StatelessWidget {
                 InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => onOpen(url),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
-                        child: Text(
-                          name.length <= 3 ? name : name[0],
-                          style: TextStyle(
-                            color: color.computeLuminance() > .5 ? Colors.black : Colors.white,
-                            fontSize: name.length <= 3 ? 17 : 24,
-                            fontWeight: FontWeight.w900,
+                  // Shrinks to fit when the phone uses a large font.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+                          child: Text(
+                            name.length <= 3 ? name : name[0],
+                            style: TextStyle(
+                              color: color.computeLuminance() > .5 ? Colors.black : Colors.white,
+                              fontSize: name.length <= 3 ? 17 : 24,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],

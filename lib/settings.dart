@@ -8,7 +8,7 @@ import 'core.dart';
 void shareApp() => SharePlus.instance.share(ShareParams(
     text: 'I save videos from Instagram, TikTok, Facebook, X and more with Video Downloader 360. Give it a try!', subject: 'Video Downloader 360'));
 
-void sendFeedback() => launchUrl(Uri(scheme: 'mailto', queryParameters: {'subject': 'Video Downloader 360 $appVersion feedback'}));
+void sendFeedback() => launchUrl(Uri(scheme: 'mailto', query: 'subject=${Uri.encodeComponent('Video Downloader 360 $appVersion feedback')}'));
 
 void _snack(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));

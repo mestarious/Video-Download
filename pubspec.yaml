@@ -40,7 +40,8 @@ dependencies:
   path_provider: ^2.1.6
   shared_preferences: ^2.5.6
   video_player: ^2.14.1
-  flutter_local_notifications: ^23.2.0
+  # 23.x needs compileSdk 37; the app stays on 36.
+  flutter_local_notifications: ^22.3.3
   connectivity_plus: ^7.3.2
   share_plus: ^13.3.1
   url_launcher: ^6.3.3

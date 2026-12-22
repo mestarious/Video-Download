@@ -39,7 +39,9 @@ String cleanVideoUrl(String url) => url
 /// Turns what the user typed into a URL: a web address or a search.
 String toUrl(String input, String engine) {
   final t = input.trim();
-  if (t.startsWith('http://') || t.startsWith('https://')) return t;
+  // Apps often copy "Watch this! https://…" rather than the bare link.
+  final link = RegExp(r'(?:^|\s)(https?://\S+)', caseSensitive: false).firstMatch(t)?.group(1);
+  if (link != null) return link;
   if (!t.contains(' ') && RegExp(r'^[\w-]+(\.[\w-]+)+(:\d+)?(/.*)?$').hasMatch(t)) return 'https://$t';
   return (searchEngines[engine] ?? searchEngines['Google']!) + Uri.encodeQueryComponent(t);
 }
@@ -118,11 +120,14 @@ bool isAdUrl(String url) {
 enum DlStatus { running, done, failed, canceled }
 
 class Download {
-  Download({required this.id, required this.url, required this.title, required this.path, required this.referer,
+  Download({required this.id, required this.url, required this.title, required this.path, required this.referer, this.userAgent, this.cookies,
       this.status = DlStatus.running, this.received = 0, this.total = 0, DateTime? created})
       : created = created ?? DateTime.now();
   final int id;
   final String url, title, path, referer;
+  final String? userAgent;
+  /// The site's cookies for this video. Never saved to disk: they can hold a login.
+  final String? cookies;
   DlStatus status;
   int received, total;
   final DateTime created;
@@ -134,12 +139,12 @@ class Download {
   bool get isAudio => path.toLowerCase().endsWith('.m4a');
 
   Map<String, dynamic> toJson() => {
-        'id': id, 'url': url, 'title': title, 'path': path, 'referer': referer,
+        'id': id, 'url': url, 'title': title, 'path': path, 'referer': referer, 'userAgent': userAgent,
         'status': status.name, 'received': received, 'total': total, 'created': created.toIso8601String(),
       };
   /// [dir] is the current download folder: iOS moves the app's folder on every update.
   factory Download.fromJson(Map<String, dynamic> j, Directory dir) => Download(
-        id: j['id'], url: j['url'], title: j['title'], path: '${dir.path}/${(j['path'] as String).split('/').last}', referer: j['referer'] ?? '',
+        id: j['id'], url: j['url'], title: j['title'], path: '${dir.path}/${(j['path'] as String).split('/').last}', referer: j['referer'] ?? '', userAgent: j['userAgent'],
         status: DlStatus.values.byName(j['status']), received: j['received'], total: j['total'],
         created: DateTime.parse(j['created']),
       );
@@ -262,7 +267,7 @@ class AppState extends ChangeNotifier {
 
   /// Starts a download. Returns an error message, or null when it started.
   Future<String?> startDownload(String url,
-      {String title = '', String referer = '', String? userAgent}) async {
+      {String title = '', String referer = '', String? userAgent, String? cookies}) async {
     if (isYouTubeUrl(url) || isYouTubeUrl(referer)) return youTubeNotSupported;
     if (wifiOnly) {
       final c = await Connectivity().checkConnectivity();
@@ -278,25 +283,29 @@ class AppState extends ChangeNotifier {
       title: title.isEmpty ? 'Video' : title,
       path: '${downloadDir.path}/${fileNameFor(url, title)}',
       referer: referer,
+      userAgent: userAgent,
+      cookies: cookies,
     );
     downloads.insert(0, d);
     _saveDownloads();
     notifyListeners();
-    _run(d, userAgent);
+    _run(d);
     return null;
   }
 
   Future<void> retry(Download d) async {
-    downloads.remove(d);
-    _saveDownloads();
-    final err = await startDownload(d.url, title: d.title, referer: d.referer);
-    if (err != null) {
-      downloads.insert(0, d);
-      notifyListeners();
+    final err = await startDownload(d.url, title: d.title, referer: d.referer, userAgent: d.userAgent, cookies: d.cookies);
+    if (err == null) {
+      downloads.remove(d);
+    } else {
+      d.status = DlStatus.failed;
+      d.error = err;
     }
+    _saveDownloads();
+    notifyListeners();
   }
 
-  Future<void> _run(Download d, String? userAgent) async {
+  Future<void> _run(Download d) async {
     d.token = CancelToken();
     var lastTick = DateTime(0);
     void progress(int r, int t) {
@@ -310,18 +319,24 @@ class AppState extends ChangeNotifier {
     }
 
     try {
-      await _dio.download(
+      final res = await _dio.download(
         d.url,
         d.path,
         cancelToken: d.token,
         options: Options(headers: {
           if (d.referer.isNotEmpty) 'Referer': d.referer,
-          'User-Agent': ?userAgent,
+          'User-Agent': ?d.userAgent,
+          'Cookie': ?d.cookies,
         }),
         onReceiveProgress: progress,
       );
-      d.status = DlStatus.done;
+      // Sites answer expired or private links with a normal web page; don't save that as a video.
+      if (res.headers.value('content-type')?.startsWith('text/html') ?? false) {
+        throw const FormatException('The site sent a web page instead of the video. Open the post and try again.');
+      }
       d.received = await File(d.path).length();
+      if (d.received == 0) throw const FormatException('The site sent an empty file.');
+      d.status = DlStatus.done;
       if (d.total <= 0) d.total = d.received;
       if (saveToGallery && !d.isAudio) {
         try {
@@ -335,6 +350,7 @@ class AppState extends ChangeNotifier {
       d.error = switch (e) {
         DioException(response: final r?) => 'Server said ${r.statusCode}',
         DioException() => 'Network error',
+        FormatException(:final message) => message,
         _ => '$e',
       };
       _deleteFile(d.path);

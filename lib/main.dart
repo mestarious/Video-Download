@@ -87,7 +87,8 @@ class _OnboardingState extends State<Onboarding> {
                 for (final (icon, title, text) in _pages)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    // Scrolls when the text doesn't fit (small phone or large font).
+                    child: Center(child: SingleChildScrollView(child: Column(children: [
                       Container(
                         width: 140,
                         height: 140,
@@ -99,10 +100,10 @@ class _OnboardingState extends State<Onboarding> {
                         child: Icon(icon, size: 70, color: Colors.white),
                       ),
                       const SizedBox(height: 40),
-                      Text(title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
+                      Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
                       const SizedBox(height: 16),
                       Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5)),
-                    ]),
+                    ]))),
                   ),
               ],
             ),

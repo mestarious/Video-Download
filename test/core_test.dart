@@ -26,6 +26,8 @@ void main() {
     expect(toUrl('instagram.com', 'Google'), 'https://instagram.com');
     expect(toUrl(' https://x.com/a ', 'Google'), 'https://x.com/a');
     expect(toUrl('funny cats', 'Bing'), 'https://www.bing.com/search?q=funny+cats');
+    expect(toUrl('Watch this! https://vm.tiktok.com/abc/', 'Google'), 'https://vm.tiktok.com/abc/');
+    expect(toUrl('site.com/?u=https://x.com', 'Google'), 'https://site.com/?u=https://x.com');
     expect(toUrl('cats', 'Nope'), 'https://www.google.com/search?q=cats');
   });
 
