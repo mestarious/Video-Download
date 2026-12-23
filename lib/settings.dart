@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'core.dart';
+import 'main.dart';
 
 void shareApp() => SharePlus.instance.share(ShareParams(
     text: 'I save videos from Instagram, TikTok, Facebook, X and more with Video Downloader 360. Give it a try!', subject: 'Video Downloader 360'));
@@ -32,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800))),
         body: ListenableBuilder(
           listenable: app,
-          builder: (context, _) => ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+          builder: (context, _) => pageBody(ListView(padding: const EdgeInsets.only(bottom: 32), children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: FilledButton.icon(
@@ -141,7 +142,7 @@ class SettingsScreen extends StatelessWidget {
               ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Share with friends'), onTap: shareApp),
             ]),
             Center(child: Text('Video Downloader 360 $appVersion', style: Theme.of(context).textTheme.bodySmall)),
-          ]),
+          ])),
         ),
       );
 }
@@ -163,7 +164,7 @@ class VisitsScreen extends StatelessWidget {
                 if (history && list.isNotEmpty) TextButton(onPressed: app.clearHistory, child: const Text('Clear all')),
               ],
             ),
-            body: list.isEmpty
+            body: pageBody(list.isEmpty
                 ? Center(child: Text(history ? 'No history yet' : 'No bookmarks yet.\nUse the ⋮ menu on any page to add one.', textAlign: TextAlign.center))
                 : ListView.builder(
                     itemCount: list.length,
@@ -177,7 +178,7 @@ class VisitsScreen extends StatelessWidget {
                         trailing: IconButton(tooltip: 'Remove', icon: const Icon(Icons.close_rounded), onPressed: () => app.removeVisit(list, v)),
                       );
                     },
-                  ),
+                  )),
           );
         },
       );
@@ -198,7 +199,7 @@ class HowToScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('How to download', style: TextStyle(fontWeight: FontWeight.w800))),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
+        body: pageBody(ListView(padding: const EdgeInsets.all(16), children: [
           for (final (i, (icon, title, text)) in _steps.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -211,7 +212,7 @@ class HowToScreen extends StatelessWidget {
                 ),
               ),
             ),
-        ]),
+        ])),
       );
 }
 
@@ -222,7 +223,7 @@ class InfoScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-        body: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Text(text, style: const TextStyle(fontSize: 16, height: 1.5))),
+        body: pageBody(SingleChildScrollView(padding: const EdgeInsets.all(20), child: Text(text, style: const TextStyle(fontSize: 16, height: 1.5)))),
       );
 }
 

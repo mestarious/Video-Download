@@ -10,9 +10,16 @@ const accent = Color(0xFFFF6B6B);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind the status and navigation bars (Android 10+; Android 15+ always does). Screens keep clear of them with SafeArea.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await app.init();
   runApp(const VidGrabApp());
 }
+
+/// A screen's body, kept clear of the system bars and display cutout and, unless [wide], at a readable width on tablets
+/// and in landscape.
+Widget pageBody(Widget child, {bool wide = false}) =>
+    SafeArea(child: wide ? child : Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: child)));
 
 ThemeData appTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b, primary: b == Brightness.light ? brand : null);
@@ -37,6 +44,22 @@ class VidGrabApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
+        // Transparent status bar and bar icons that stay readable in light and dark mode. The navigation bar is made
+        // transparent in MainActivity.kt, from Android 8 up.
+        builder: (context, child) {
+          final b = Theme.of(context).brightness;
+          final icons = b == Brightness.light ? Brightness.dark : Brightness.light;
+          return AnnotatedRegion(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarBrightness: b,
+              statusBarIconBrightness: icons,
+              systemNavigationBarIconBrightness: icons,
+              systemNavigationBarContrastEnforced: false,
+            ),
+            child: child!,
+          );
+        },
         home: ListenableBuilder(
           listenable: app,
           builder: (_, _) => app.onboarded ? const Shell() : const Onboarding(),
@@ -73,8 +96,8 @@ class _OnboardingState extends State<Onboarding> {
     final cs = Theme.of(context).colorScheme;
     final last = _page == _pages.length - 1;
     return Scaffold(
-      body: SafeArea(
-        child: Column(children: [
+      body: pageBody(
+        Column(children: [
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(onPressed: _finish, child: const Text('Skip')),
@@ -168,8 +191,44 @@ class _ShellState extends State<Shell> {
     allow == true ? await app.requestNotifications() : app.set('askedNotif', true);
   }
 
+  static const _tabs = [
+    (Icons.explore_outlined, Icons.explore_rounded, 'Browse'),
+    (Icons.downloading_outlined, Icons.downloading_rounded, 'Downloads'),
+    (Icons.video_library_outlined, Icons.video_library_rounded, 'Library'),
+  ];
+
+  Widget _nav(bool wide) => ListenableBuilder(
+        listenable: app,
+        builder: (_, _) {
+          final running = app.downloads.where((d) => d.status == DlStatus.running).length;
+          Widget icon(int i) => i == 1
+              ? Badge(isLabelVisible: running > 0, label: Text('$running'), child: Icon(_tabs[i].$1))
+              : Icon(_tabs[i].$1);
+          void go(int i) => setState(() => _tab = i);
+          return wide
+              ? NavigationRail(
+                  selectedIndex: _tab,
+                  onDestinationSelected: go,
+                  labelType: NavigationRailLabelType.all,
+                  groupAlignment: 0,
+                  destinations: [
+                    for (final (i, t) in _tabs.indexed) NavigationRailDestination(icon: icon(i), selectedIcon: Icon(t.$2), label: Text(t.$3)),
+                  ],
+                )
+              : NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: go,
+                  destinations: [
+                    for (final (i, t) in _tabs.indexed) NavigationDestination(icon: icon(i), selectedIcon: Icon(t.$2), label: t.$3),
+                  ],
+                );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -179,30 +238,26 @@ class _ShellState extends State<Shell> {
         SystemNavigator.pop();
       },
       child: Scaffold(
-        body: IndexedStack(index: _tab, children: [
-          BrowserScreen(key: _browser),
-          const DownloadsScreen(),
-          const LibraryScreen(),
+        // Tablets and landscape get a side rail instead of the bottom bar. The tabs keep their key so the browser page
+        // and everything else survive rotation.
+        body: Row(children: [
+          if (wide) _nav(wide),
+          if (wide) const VerticalDivider(width: 1),
+          Expanded(
+            key: const ValueKey('tabs'),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: wide && !rtl, // the rail already keeps clear of that side
+              removeRight: wide && rtl,
+              child: IndexedStack(index: _tab, children: [
+                BrowserScreen(key: _browser),
+                const DownloadsScreen(),
+                const LibraryScreen(),
+              ]),
+            ),
+          ),
         ]),
-        bottomNavigationBar: ListenableBuilder(
-          listenable: app,
-          builder: (_, _) {
-            final running = app.downloads.where((d) => d.status == DlStatus.running).length;
-            return NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
-              destinations: [
-                const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore_rounded), label: 'Browse'),
-                NavigationDestination(
-                    icon: Badge(isLabelVisible: running > 0, label: Text('$running'), child: const Icon(Icons.downloading_outlined)),
-                    selectedIcon: const Icon(Icons.downloading_rounded),
-                    label: 'Downloads'),
-                const NavigationDestination(
-                    icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library_rounded), label: 'Library'),
-              ],
-            );
-          },
-        ),
+        bottomNavigationBar: wide ? null : _nav(wide),
       ),
     );
   }

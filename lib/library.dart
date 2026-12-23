@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import 'core.dart';
+import 'main.dart';
 
 Widget _empty(BuildContext context, IconData icon, String title, String text) => Center(
       child: Padding(
@@ -43,7 +44,7 @@ class DownloadsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Downloads', style: TextStyle(fontWeight: FontWeight.w800))),
-        body: ListenableBuilder(
+        body: pageBody(ListenableBuilder(
           listenable: app,
           builder: (context, _) {
             final items = app.downloads.where((d) => d.status != DlStatus.done).toList();
@@ -58,7 +59,7 @@ class DownloadsScreen extends StatelessWidget {
               itemBuilder: (context, i) => _DownloadCard(items[i]),
             );
           },
-        ),
+        )),
       );
 }
 
@@ -117,7 +118,7 @@ class LibraryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Library', style: TextStyle(fontWeight: FontWeight.w800))),
-        body: ListenableBuilder(
+        body: pageBody(ListenableBuilder(
           listenable: app,
           builder: (context, _) {
             final items = app.downloads.where((d) => d.status == DlStatus.done).toList();
@@ -165,7 +166,7 @@ class LibraryScreen extends StatelessWidget {
               },
             );
           },
-        ),
+        )),
       );
 }
 
@@ -291,6 +292,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ],
+          // Fills the screen, so the video stays centred in any orientation, and keeps the bar icons light over the
+          // black player, also while the controls are hidden.
+          const AnnotatedRegion(
+            value: SystemUiOverlayStyle(
+                statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarIconBrightness: Brightness.light),
+            child: SizedBox.expand(),
+          ),
         ]),
       ),
     );
