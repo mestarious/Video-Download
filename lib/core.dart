@@ -193,7 +193,8 @@ class AppState extends ChangeNotifier {
     }
     await _notes.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // A white silhouette: Android shows a full-colour square icon as a plain white square in the status bar.
+        android: AndroidInitializationSettings('@drawable/ic_notification'),
         iOS: DarwinInitializationSettings(
             requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),

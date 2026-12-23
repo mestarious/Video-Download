@@ -188,8 +188,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _c.addListener(() => setState(() {}));
+    _c.addListener(() {
+      if (mounted) setState(() {});
+    });
     _c.initialize().then((_) {
+      if (!mounted) return; // closed before the video loaded; the controller is already disposed
       _c.play();
       _autoHide();
     }).catchError((e) {
